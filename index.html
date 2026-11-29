@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gitar Repertuar</title>
+<link rel="stylesheet" href="style.css?v=1"></head><body>
+
+<div id="login"><form id="lf"><h2>🎸 Repertuar Girişi</h2>
+<input id="em" type="email" placeholder="E-posta" autocomplete="username" required>
+<input id="pw" type="password" placeholder="Şifre" autocomplete="current-password" required>
+<button class="on">Giriş</button><div id="err" style="color:#f87171"></div></form></div>
+
+<div id="app">
+<div class="bar" id="top">
+<button id="bList">☰ Liste</button><button id="bTools">🛠 Araçlar</button>
+<button id="bScroll">⬇️ Kaydır</button>
+<button id="bSlow">−</button><span id="spd">⚡3</span><button id="bFast">+</button><button id="zOut" title="Yazıyı küçült">A−</button><button id="zIn" title="Yazıyı büyüt">A+</button>
+<span class="hide">|</span>
+<button id="tDn" class="hide">♭ −1</button><button id="tRs" class="hide">↺</button><button id="tUp" class="hide">♯ +1</button><span id="tOff" class="hide"></span>
+<button id="bStage">🎭 Sahne</button>
+<button id="bKey" class="hide" title="Ctrl+K">⌨️ Kısayol</button>
+<select id="theme" class="hide"></select>
+<button id="bImp" class="hide">📥 JSON Aktar</button>
+<button id="bOut" class="hide">Çıkış</button>
+<input id="file" type="file" accept=".json" hidden>
+</div>
+<main>
+<aside id="side">
+<div class="bar"><input id="q" placeholder="🔍 Ara" style="flex:1;min-width:0"><button id="bAdd">＋</button></div>
+<div class="bar" id="tagf"></div>
+<div id="list"></div>
+</aside>
+<section>
+<div id="title">REPERTUVAR SEÇİN</div>
+<div class="bar hide" id="info">
+<select id="capo"></select><select id="rhy"></select><span id="tags" style="display:flex;flex-wrap:wrap;gap:6px"></span>
+</div>
+<div class="bar hide" id="tools">
+<button data-c="#ff0000" style="color:#f33">● Akor (kırmızı)</button>
+<button data-c="#ffff00" style="color:#ff0">●</button><button data-c="#00ff00" style="color:#0f0">●</button>
+<input type="color" id="cp" value="#00ACC1" style="padding:2px;width:48px"><button id="bClr">A Düz</button>
+</div>
+<div id="ed" contenteditable="false" spellcheck="false" data-ph="☰ Liste&#10;Soldan bir şarkı seç ya da ＋ ile yeni şarkı ekle."></div>
+<details class="hide"><summary style="padding:8px 12px;cursor:pointer">🎼 Tab Notları</summary><textarea id="tab"></textarea></details>
+</section>
+</main></div>
+
+<script type="module" src="app.js?v=1"></script></body></html>
