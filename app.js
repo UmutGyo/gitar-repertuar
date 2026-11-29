@@ -80,7 +80,7 @@ function rhyOpts(s){$("capo").innerHTML=[...new Set([...CAPO,s?.kapo].filter(Boo
 function show(keep){const s=songs[cur];document.body.classList.toggle("has",!!s);ed.contentEditable=!!s&&!document.body.classList.contains("stage");
  $("title").textContent=s?s.name.toUpperCase():"REPERTUVAR SEÇİN";
  if(!s){ed.innerHTML="";$("tab").value="";return}
- rhyOpts(s);$("capo").value=s.kapo||"Yok";$("rhy").value=s.ritim||"4/4";
+ rhyOpts(s);updLineBtn();$("capo").value=s.kapo||"Yok";$("rhy").value=s.ritim||"4/4";
  document.querySelectorAll("#tags button").forEach(b=>{const on=(s.tags||[]).includes(b.dataset.t);b.classList.toggle("on",on);b.style.background=on?TAGS[b.dataset.t]:"";b.style.color=on?"#111":""});
  const h=s.sozler||"";const st=ed.scrollTop;
  if(/<(span|p|br|div|font)\b/i.test(h))ed.innerHTML=h;else ed.textContent=h;
@@ -154,3 +154,41 @@ $("mfile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)
  Object.entries(old).forEach(([k,v])=>{if(SYS.has(k)||!(v&&typeof v==="object"&&"sozler" in v))sys[k]=v;else if(!(k in web))only[k]=v});
  dl("repertuar_data.json",{...sys,...web,...only});
  alert(`Hazır: ${Object.keys(web).length} şarkı web'den alındı, ${Object.keys(only).length} şarkı yalnızca eski dosyada olduğu için korundu.`)};
+
+// ---- Sahne Kadrosu ----
+const ICONS=["🎤","🎸","⚡","🎙️","🥁","🎹","🎻","🎷","🎺","🪕","🎧","🔥"];
+const DEF_ROLES=[{icon:"🎤",title:"Solist"},{icon:"🎸",title:"Ritim Gitar"},{icon:"⚡",title:"Solo Giren"},{icon:"🎙️",title:"Back Vokal"}];
+const PRESETS=[["🎤","Solist"],["🎸","Ritim"],["⚡","Solo"],["🎙️","Back Vokal"],["🥁","Davul"],["🎹","Klavye"],["🎸","Bas"]];
+const roleOf=r=>({icon:"🎸",title:"",person:"",cue:"",note:"",...r});
+const getLine=s=>(s?.lineup?.length?s.lineup:DEF_ROLES).map(roleOf);
+function updLineBtn(){const n=cur?getLine(songs[cur]).filter(r=>r.person.trim()).length:0;$("bLine").textContent="🎭 Sahne Kadrosu"+(n?` (${n})`:"")}
+let roles=[];const dlg=$("dlg");
+function preview(){$("prev").innerHTML=roles.filter(r=>r.title||r.person||r.note).map(r=>`${r.icon} <b>${esc(r.title)}:</b> ${r.person?`<b>${esc(r.person)}</b>`:"<i style='opacity:.6'>Atanmadı</i>"}${r.cue?` <span style="color:#F59E0B">[${esc(r.cue)}]</span>`:""}${r.note?` — <span style="color:#38BDF8">${esc(r.note)}</span>`:""}`).join("<br>")}
+function renderDlg(){
+ const people=[...new Set(Object.values(songs).flatMap(s=>getLine(s).map(r=>r.person.trim())).filter(Boolean))];
+ $("ppl").innerHTML=people.map(p=>`<option value="${esc(p)}">`).join("");
+ dlg.innerHTML=`<div class="dh">🎵 ${esc(songs[cur].name.toUpperCase())} — SAHNE PLANI &amp; ROL DAĞILIMI</div>
+ ${roles.map((r,i)=>`<div class="rc" data-i="${i}"><div class="rr"><select data-f="icon">${ICONS.map(x=>`<option${x===r.icon?" selected":""}>${x}</option>`).join("")}</select><input data-f="title" placeholder="Rol (Solist, Ritim...)" value="${esc(r.title)}" style="font-weight:700"><input data-f="person" list="ppl" placeholder="👤 Kim?" value="${esc(r.person)}"><input data-f="cue" placeholder="⏱️ Giriş / Bölüm" value="${esc(r.cue)}"><button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="del">✕</button></div><input data-f="note" placeholder="📝 Özel not (Am pentatonik solo, nakaratta oktav gir...)" value="${esc(r.note)}" style="width:100%;margin-top:6px"></div>`).join("")}
+ <div class="bar">Hızlı ekle: ${PRESETS.map(([i,t],k)=>`<button data-p="${k}">${i} ${t}</button>`).join("")}</div>
+ <div id="prev"></div>
+ <div class="bar"><button data-a="copy">📋 Kişileri diğer şarkılara kopyala</button><button data-a="reset">🔄 Varsayılan</button><span style="flex:1"></span><button data-a="cancel">İptal</button><button class="on" data-a="save">💾 Kaydet</button></div>`;
+ preview()}
+dlg.addEventListener("input",e=>{const c=e.target.closest(".rc"),f=e.target.dataset.f;if(c&&f){roles[+c.dataset.i][f]=e.target.value;preview()}});
+dlg.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;const c=b.closest(".rc"),i=c?+c.dataset.i:-1,a=b.dataset.a;
+ if(b.dataset.p!==undefined){const[ic,t]=PRESETS[+b.dataset.p];roles.push(roleOf({icon:ic,title:t}));renderDlg()}
+ else if(a==="up"&&i>0){[roles[i-1],roles[i]]=[roles[i],roles[i-1]];renderDlg()}
+ else if(a==="dn"&&i>=0&&i<roles.length-1){[roles[i+1],roles[i]]=[roles[i],roles[i+1]];renderDlg()}
+ else if(a==="del"){roles.splice(i,1);renderDlg()}
+ else if(a==="reset"){roles=DEF_ROLES.map(roleOf);renderDlg()}
+ else if(a==="cancel")dlg.close();
+ else if(a==="save"){const t=x=>x.trim();upd("lineup",roles.map(r=>({...r,title:t(r.title),person:t(r.person),cue:t(r.cue),note:t(r.note)})).filter(r=>r.title||r.person||r.cue||r.note));updLineBtn();renderList();dlg.close()}
+ else if(a==="copy")await copyLine()});
+async function copyLine(){
+ const src=roles.filter(r=>r.title.trim()||r.person.trim()).map(r=>({icon:r.icon,title:r.title.trim(),person:r.person.trim(),cue:"",note:""}));
+ if(!src.some(r=>r.person))return alert("Önce en az bir kişi ata.");
+ const t=Object.entries(songs).filter(([id,s])=>id!==cur&&!getLine(s).some(r=>r.person.trim()));
+ if(!t.length)return alert("Kişi atanmamış başka şarkı yok.");
+ if(!confirm(`${t.length} şarkıya bu kadro yazılsın mı? (Sadece henüz kimse atanmamış şarkılar etkilenir.)`))return;
+ for(let i=0;i<t.length;i+=400){const b=writeBatch(db);t.slice(i,i+400).forEach(([id,s])=>{s.lineup=src.map(r=>({...r}));b.set(doc(db,"songs",id),{lineup:s.lineup},{merge:true})});await b.commit()}
+ alert("Kopyalandı.")}
+$("bLine").onclick=()=>{if(!cur)return;roles=getLine(songs[cur]);renderDlg();dlg.showModal()};

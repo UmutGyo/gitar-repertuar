@@ -2,7 +2,7 @@
 <html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gitar Repertuar</title>
-<link rel="stylesheet" href="style.css?v=2"></head><body>
+<link rel="stylesheet" href="style.css?v=3"></head><body>
 
 <div id="login"><form id="lf"><h2>🎸 Repertuar Girişi</h2>
 <input id="em" type="email" placeholder="E-posta" autocomplete="username" required>
@@ -32,7 +32,7 @@
 <section>
 <div id="title">REPERTUVAR SEÇİN</div>
 <div class="bar hide" id="info">
-<select id="capo"></select><select id="rhy"></select><span id="tags" style="display:flex;flex-wrap:wrap;gap:6px"></span>
+<select id="capo"></select><select id="rhy"></select><button id="bLine">🎭 Sahne Kadrosu</button><span id="tags" style="display:flex;flex-wrap:wrap;gap:6px"></span>
 </div>
 <div class="bar hide" id="tools">
 <button data-c="#ff0000" style="color:#f33">● Akor (kırmızı)</button>
@@ -44,4 +44,5 @@
 </section>
 </main></div>
 
-<script type="module" src="app.js?v=2"></script></body></html>
+<dialog id="dlg"></dialog><datalist id="ppl"></datalist>
+<script type="module" src="app.js?v=3"></script></body></html>
