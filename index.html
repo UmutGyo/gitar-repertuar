@@ -4,27 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 
 <div id="login">
   <form id="lf" class="glass-card">
-    <div class="login-icon">🎸</div>
+    <div style="font-size:36px;text-align:center">🎸</div>
     <h2>Gitar Repertuar &amp; Stüdyo</h2>
-    <p class="login-sub">Bulut senkronizasyonlu sahne ve prova asistanı</p>
-    <input id="em" type="email" placeholder="E-posta adresi" autocomplete="username" required>
+    <input id="em" type="email" placeholder="E-posta" autocomplete="username" required>
     <input id="pw" type="password" placeholder="Şifre" autocomplete="current-password" required>
-    <button type="submit" class="on primary-btn">Giriş Yap</button>
-    <div id="err" class="err-msg"></div>
+    <button type="submit" class="on" style="min-height:42px">Giriş Yap</button>
+    <div id="err" style="color:#f87171;font-size:13px;text-align:center"></div>
   </form>
 </div>
 
 <div id="app">
   <header class="bar glass-bar" id="top">
-    <button id="bList" class="icon-pill" title="Repertuar Listesi">☰ <span>Liste</span></button>
-    <button id="bTools" class="icon-pill" title="Araç Çubuğunu Aç/Kapa">🛠 <span>Araçlar</span></button>
-    <button id="bScroll" class="icon-pill" title="Otomatik Kaydır (Space)">⬇️ <span>Kaydır</span></button>
+    <button id="bList" title="Repertuar Listesi">☰ Liste</button>
+    <button id="bTools" title="Araç Çubuğunu Aç/Kapa">🛠 Araçlar</button>
+    <button id="bScroll" title="Otomatik Kaydır (Space)">⬇️ Kaydır</button>
     <div class="pill-group">
       <button id="bSlow" title="Yavaşlat (4)">−</button>
       <span id="spd" title="Kaydırma Hızı">⚡3</span>
@@ -45,8 +44,8 @@
     <button id="bRedMode" class="hide" title="Açıkken metin seçip 'B' tuşuna basınca tüm eşleşenleri kırmızı yapar">🔴 Akor Boya</button>
     <button id="bAlign" class="hide" title="Açıkken kırmızı akora tıkla, fareyle önizle ve istediğin yere ışınla (0)">🎯 Hizala</button>
     <button id="bFind" class="hide" title="Bul, Değiştir ve Toplu Boya">🔍 Bul/Değiştir</button>
-    <button id="bChordsPanel" class="hide on" title="Akor Diyagramları Paneli">🎹 Akorlar</button>
-    <button id="bTabPanel" class="hide on" title="Tab Notları Paneli">🎼 Tab</button>
+    <button id="bChordsPanel" class="hide on" title="Akorlar Paneli Aç/Kapa">🎹 Akorlar</button>
+    <button id="bTabPanel" class="hide on" title="Tab Paneli Aç/Kapa">🎼 Tab</button>
     <button id="bNb" class="hide" title="Çalışma Defteri">📒 Defter</button>
     <button id="bPdf" class="hide" title="Sadece Sözleri A4 PDF / Yazdır">📄 PDF</button>
     <button id="bStage" title="Sahne Modu (5)">🖥️ Sahne</button>
@@ -60,20 +59,29 @@
     <input id="mfile" type="file" accept=".json" hidden>
   </header>
 
-  <main>
+  <main id="workspace">
     <div id="backdrop"></div>
+
+    <!-- SOL DOCK: REPERTUAR LİSTESİ -->
     <aside id="side">
+      <div class="dockTitle">
+        <span>🎵 Repertuar Listesi</span>
+        <button id="bCloseSide" class="mobile-only mini-btn" title="Kapat">✕</button>
+      </div>
       <div class="bar side-head">
         <input id="q" placeholder="🔍 Repertuarda ara..." style="flex:1;min-width:0">
         <button id="bListFont" title="Liste Görünümü Ayarları">🔠</button>
         <button id="bAdd" class="on" title="Yeni Şarkı Ekle">＋</button>
-        <button id="bCloseSide" class="mobile-only" title="Kapat">✕</button>
       </div>
       <div class="bar" id="tagf"></div>
       <div id="list"></div>
     </aside>
 
-    <section>
+    <!-- SOL - ORTA SÜRÜKLEME AYRACI -->
+    <div class="resizer-v hide" id="resLeft" title="Genişliği ayarlamak için sürükle"></div>
+
+    <!-- ORTA ALAN: ŞARKI SÖZLERİ & EDİTÖR -->
+    <section id="centerPane">
       <div id="title">REPERTUVAR SEÇİN</div>
       <div id="stageBanner" class="hide"></div>
 
@@ -81,7 +89,7 @@
         <select id="capo" title="Kapo Seç"></select>
         <select id="rhy" title="Ritim Seç"></select>
         <button id="bAddRhy" title="Yeni Ritim Kalıbı Ekle">➕ Ritim</button>
-        <button id="bDelRhy" title="Seçili Ritmi Kütüphaneden Sil">🗑️</button>
+        <button id="bDelRhy" title="Seçili Ritmi Sil">🗑️</button>
         <button id="bLine">🎭 Sahne Kadrosu</button>
         <div id="tags" class="tag-row"></div>
       </div>
@@ -93,39 +101,51 @@
         <button data-c="#00ffff" style="color:#00ffff">●</button>
         <button data-c="#ffff00" style="color:#ffff00">●</button>
         <button data-c="#ff00ff" style="color:#ff00ff">●</button>
-        <input type="color" id="cp" value="#00ACC1" style="padding:2px;width:44px" title="Özel Renk">
+        <input type="color" id="cp" value="#00ACC1" style="padding:2px;width:42px" title="Özel Renk">
         <button id="bClr" title="Seçili Yazının Rengini Sıfırla">↺ Sıfırla</button>
       </div>
 
       <div id="edWrap">
-        <div id="ed" contenteditable="false" spellcheck="false" data-ph="☰ Liste&#10;Soldan bir şarkı seç ya da ＋ ile yeni şarkı ekle.&#10;&#10;Mobil & Masaüstü İpuçları:&#10;• İki parmakla kıstırarak (Pinch) sözleri büyütüp küçültebilirsin&#10;• 🎯 Hizala: Kırmızı akora tıkla ve istediğin yere ışınla&#10;• Alt + Sol/Sağ Ok: Akoru satır içinde kaydırır"></div>
+        <div id="ed" contenteditable="false" spellcheck="false" data-ph="☰ Liste&#10;Soldan bir şarkı seç ya da ＋ ile yeni şarkı ekle.&#10;&#10;İpuçları:&#10;• İki parmakla kıstırarak (Pinch) sözleri büyütüp küçültebilirsin&#10;• Sağdaki Akorlar ve Tab panellerini kenarlarından tutup sürükleyerek boyutlandırabilirsin&#10;• 🎯 Hizala: Kırmızı akora tıkla ve istediğin yere ışınla"></div>
         <div id="ghost"></div>
       </div>
-
-      <div id="rightDock">
-        <div id="chordBox" class="dockPane">
-          <div class="dockHead">
-            <span>🎹 Şarkıdaki Akor Diyagramları</span>
-            <button id="bAddCustomChord" class="mini-btn">+ Manuel Akor</button>
-          </div>
-          <div id="chordGrid"></div>
-        </div>
-
-        <div id="tabBox" class="dockPane">
-          <div class="dockHead">
-            <span>🎼 Tab Notları</span>
-            <button id="bTabTpl" class="mini-btn">+ 6 Tel Tab</button>
-          </div>
-          <textarea id="tab" placeholder="Tablature alanı..."></textarea>
-        </div>
-      </div>
     </section>
+
+    <!-- ORTA - SAĞ SÜRÜKLEME AYRACI -->
+    <div class="resizer-v hide" id="resRight" title="Sağ panel genişliğini ayarlamak için sürükle"></div>
+
+    <!-- SAĞ DOCK: AKORLAR PANELİ (ÜST) & TAB PANELİ (ALT) -->
+    <div id="rightDock">
+      <div id="chordBox" class="dockPane">
+        <div class="dockHead">
+          <span>🎹 Akorlar Paneli</span>
+          <div>
+            <button id="bAddCustomChord" class="mini-btn">+ Akor</button>
+            <button id="bHideChords" class="mini-btn" title="Paneli Gizle">✕</button>
+          </div>
+        </div>
+        <div id="chordGrid"></div>
+      </div>
+
+      <div class="resizer-h" id="resRightSplit" title="Akorlar / Tab yüksekliğini ayarlamak için sürükle"></div>
+
+      <div id="tabBox" class="dockPane">
+        <div class="dockHead">
+          <span>🎼 Tab Paneli</span>
+          <div>
+            <button id="bTabTpl" class="mini-btn">+ Tab Şablonu</button>
+            <button id="bHideTab" class="mini-btn" title="Paneli Gizle">✕</button>
+          </div>
+        </div>
+        <textarea id="tab" placeholder="Tablature alanı..."></textarea>
+      </div>
+    </div>
   </main>
 </div>
 
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>

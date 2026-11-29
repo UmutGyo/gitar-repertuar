@@ -14,7 +14,7 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 
-// --- TOAST BİLDİRİM ---
+// --- TOAST ---
 let toastT = null;
 function showToast(msg) {
   const t = $("toast");
@@ -22,7 +22,7 @@ function showToast(msg) {
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(toastT);
-  toastT = setTimeout(() => t.classList.remove("show"), 2200);
+  toastT = setTimeout(() => t.classList.remove("show"), 2000);
 }
 
 // --- 20 TEMA ---
@@ -67,6 +67,51 @@ const SYS = new Set([
   "last_replace_color", "window_layout", "dialog_geometries", "button_orders"
 ]);
 
+// --- TUTUP SÜRÜKLEYEREK PANEL BOYUTLANDIRMA (SPLIT RESIZERS) ---
+function initResizers() {
+  const r = document.documentElement.style;
+  if (localStorage.leftW) r.setProperty("--left-w", localStorage.leftW + "px");
+  if (localStorage.rightW) r.setProperty("--right-w", localStorage.rightW + "px");
+  if (localStorage.chordH) r.setProperty("--chord-h", localStorage.chordH + "%");
+
+  function attachDrag(el, onMove) {
+    if (!el) return;
+    el.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      el.classList.add("active");
+      el.setPointerCapture(e.pointerId);
+      const move = ev => onMove(ev);
+      const up = () => {
+        el.classList.remove("active");
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+    });
+  }
+
+  attachDrag($("resLeft"), ev => {
+    const w = Math.max(200, Math.min(window.innerWidth * 0.5, ev.clientX));
+    r.setProperty("--left-w", w + "px");
+    localStorage.leftW = Math.round(w);
+  });
+
+  attachDrag($("resRight"), ev => {
+    const w = Math.max(200, Math.min(window.innerWidth * 0.5, window.innerWidth - ev.clientX));
+    r.setProperty("--right-w", w + "px");
+    localStorage.rightW = Math.round(w);
+  });
+
+  attachDrag($("resRightSplit"), ev => {
+    const dock = $("rightDock").getBoundingClientRect();
+    const pct = Math.max(20, Math.min(80, ((ev.clientY - dock.top) / dock.height) * 100));
+    r.setProperty("--chord-h", pct + "%");
+    localStorage.chordH = Math.round(pct);
+  });
+}
+initResizers();
+
 // --- DAHİLİ SVG GİTAR AKOR KÜTÜPHANESİ ---
 const CHORD_SHAPES = {
   "C":   [-1, 3, 2, 0, 1, 0], "Cm":  [-1, 3, 5, 5, 4, 3], "C7":  [-1, 3, 2, 3, 1, 0], "Cmaj7": [-1, 3, 2, 0, 0, 0],
@@ -92,7 +137,7 @@ function renderChordSVG(name) {
   const maxF = played.length ? Math.max(...played) : 4;
   const base = maxF > 4 ? minF : 1;
 
-  let svg = `<svg width="92" height="106" viewBox="0 0 92 106">`;
+  let svg = `<svg width="88" height="102" viewBox="0 0 92 106">`;
   if (base > 1) svg += `<text x="4" y="34" fill="currentColor" font-size="10" font-weight="bold">${base}fr</text>`;
   else svg += `<line x1="18" y1="20" x2="78" y2="20" stroke="currentColor" stroke-width="3"/>`;
 
@@ -136,7 +181,7 @@ let notebookRecords = JSON.parse(localStorage.nbRecords || "null") || {
   "Genel Notlar": { left: "", right: "", split: false }
 };
 let activeNbName = localStorage.nbActive || Object.keys(notebookRecords)[0] || "Genel Notlar";
-let listFont = JSON.parse(localStorage.listFont || "null") || { size: 16, bold: true, italic: false, color: "" };
+let listFont = JSON.parse(localStorage.listFont || "null") || { size: 14, bold: false, italic: false, color: "" };
 
 const ed = $("ed");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -147,13 +192,12 @@ const contrastFg = hex => {
 };
 
 // --- GERÇEK PT / PX FONT BOYUTU & İKİ PARMAKLA SIKIŞTIRMA (PINCH-TO-ZOOM) ---
-let edSize = +localStorage.edSize || (innerWidth < 850 ? 15 : 17);
+let edSize = +localStorage.edSize || (innerWidth < 900 ? 14 : 16);
 
 function setEdSize(px) {
-  edSize = Math.round(Math.max(9, Math.min(44, px)) * 10) / 10;
+  edSize = Math.round(Math.max(8, Math.min(44, px)) * 10) / 10;
   document.documentElement.style.setProperty("--ed-size", edSize + "px");
   ed.style.fontSize = edSize + "px";
-  // HTML içinde gömülü eski font-size değerlerini de temizleyip güncel boyuta uyum sağlatır
   ed.querySelectorAll("[style*='font-size']").forEach(el => {
     el.style.fontSize = "";
   });
@@ -165,7 +209,6 @@ setEdSize(edSize);
 $("zOut").onclick = () => setEdSize(edSize - 1);
 $("zIn").onclick = () => setEdSize(edSize + 1);
 
-// Masaüstü Ctrl + Tekerlek ile pt küçültme/büyütme
 ed.addEventListener("wheel", e => {
   if (e.ctrlKey) {
     e.preventDefault();
@@ -173,7 +216,6 @@ ed.addEventListener("wheel", e => {
   }
 }, { passive: false });
 
-// Mobil İki Parmakla Sıkıştırma (Pinch-to-Zoom)
 let pinchStartDist = 0;
 let pinchStartSize = edSize;
 const getTouchDist = touches => Math.hypot(
@@ -197,12 +239,10 @@ ed.addEventListener("touchmove", e => {
 }, { passive: false });
 
 ed.addEventListener("touchend", e => {
-  if (e.touches.length < 2) {
-    pinchStartDist = 0;
-  }
+  if (e.touches.length < 2) pinchStartDist = 0;
 });
 
-// --- MOBİL YAN MENÜ (DRAWER) KONTROLÜ ---
+// --- YAN MENÜ KONTROLÜ ---
 function openSideDrawer() {
   $("side").classList.add("open");
   $("backdrop").classList.add("show");
@@ -211,9 +251,33 @@ function closeSideDrawer() {
   $("side").classList.remove("open");
   $("backdrop").classList.remove("show");
 }
-$("bList").onclick = () => $("side").classList.contains("open") ? closeSideDrawer() : openSideDrawer();
+$("bList").onclick = () => {
+  if (innerWidth <= 900) {
+    $("side").classList.contains("open") ? closeSideDrawer() : openSideDrawer();
+  } else {
+    const hidden = $("side").style.display === "none";
+    $("side").style.display = hidden ? "flex" : "none";
+    $("resLeft").style.display = hidden ? "block" : "none";
+  }
+};
 $("bCloseSide").onclick = closeSideDrawer;
 $("backdrop").onclick = closeSideDrawer;
+
+// --- SAĞ PANELLER (AKORLAR & TAB) AÇ/KAPA ---
+function syncRightDockVisibility() {
+  const cHidden = $("chordBox").classList.contains("hidden");
+  const tHidden = $("tabBox").classList.contains("hidden");
+  $("bChordsPanel").classList.toggle("on", !cHidden);
+  $("bTabPanel").classList.toggle("on", !tHidden);
+  const bothHidden = cHidden && tHidden;
+  $("rightDock").classList.toggle("all-hidden", bothHidden);
+  $("resRight").style.display = bothHidden ? "none" : "";
+  $("resRightSplit").style.display = (cHidden || tHidden) ? "none" : "";
+}
+$("bChordsPanel").onclick = () => { $("chordBox").classList.toggle("hidden"); syncRightDockVisibility(); };
+$("bTabPanel").onclick = () => { $("tabBox").classList.toggle("hidden"); syncRightDockVisibility(); };
+$("bHideChords").onclick = () => { $("chordBox").classList.add("hidden"); syncRightDockVisibility(); };
+$("bHideTab").onclick = () => { $("tabBox").classList.add("hidden"); syncRightDockVisibility(); };
 
 // --- TEMA & LİSTE FONT ---
 function applyListFont() {
@@ -593,16 +657,20 @@ function extractRedChords() {
 }
 
 function renderChordDiagrams() {
-  if (!cur) return;
+  if (!cur) {
+    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px;text-align:center">Şarkı seçildiğinde akor diyagramları burada görünür.</div>`;
+    return;
+  }
   const chords = extractRedChords();
   if (!chords.length) {
-    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px">Şarkı sözlerindeki akorları kırmızıya boyadığınızda diyagramları burada otomatik görünür.</div>`;
+    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px;text-align:center">Şarkı sözlerindeki akorları kırmızıya boyadığınızda diyagramları burada otomatik görünür.</div>`;
     return;
   }
   $("chordGrid").innerHTML = chords.map(c =>
     `<div class="chordCard" data-ch="${esc(c)}" title="Büyütmek için tıkla"><b>${esc(c)}</b>${renderChordSVG(c)}</div>`
   ).join("");
 }
+renderChordDiagrams();
 
 $("bAddCustomChord").onclick = () => {
   if (!cur) return;
@@ -763,7 +831,7 @@ ed.addEventListener("click", e => {
 
   const cw = getCharWidth();
   const edRect = ed.getBoundingClientRect();
-  const clickCol = Math.max(0, Math.round((e.clientX - edRect.left - 20 + ed.scrollLeft) / cw));
+  const clickCol = Math.max(0, Math.round((e.clientX - edRect.left - 18 + ed.scrollLeft) / cw));
 
   const range = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
   let targetLineEl = range ? (range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer) : ed;
@@ -910,7 +978,7 @@ $("bListFont").onclick = () => {
     <div class="dh"><span>🔠 Repertuar Liste Görünümü</span><button onclick="this.closest('dialog').close()">✕</button></div>
     <div style="padding:14px;display:flex;flex-direction:column;gap:12px">
       <label>Yazı Boyutu: <b id="lfVal">${listFont.size}px</b></label>
-      <input type="range" id="lfSize" min="12" max="30" value="${listFont.size}">
+      <input type="range" id="lfSize" min="11" max="30" value="${listFont.size}">
       <div style="display:flex;gap:14px">
         <label><input type="checkbox" id="lfBold" ${listFont.bold ? "checked" : ""}> Kalın (Bold)</label>
         <label><input type="checkbox" id="lfItalic" ${listFont.italic ? "checked" : ""}> İtalik</label>
@@ -1135,16 +1203,7 @@ $("bPdf").onclick = () => {
   };
 };
 
-// --- PANEL GÖRÜNÜRLÜKLERİ, SAHNE MODU, KAYDIRMA & KISAYOLLAR ---
-$("bChordsPanel").onclick = () => {
-  $("chordBox").classList.toggle("hidden");
-  $("bChordsPanel").classList.toggle("on", !$("chordBox").classList.contains("hidden"));
-};
-$("bTabPanel").onclick = () => {
-  $("tabBox").classList.toggle("hidden");
-  $("bTabPanel").classList.toggle("on", !$("tabBox").classList.contains("hidden"));
-};
-
+// --- SAHNE MODU, KAYDIRMA & KISAYOLLAR ---
 function setSpeed(v) {
   speed = Math.max(1, Math.min(30, v));
   $("spd").textContent = "⚡" + speed;
@@ -1153,7 +1212,7 @@ function toggleScroll() {
   if (timer) {
     clearInterval(timer);
     timer = null;
-    $("bScroll").innerHTML = "⬇️ <span>Kaydır</span>";
+    $("bScroll").textContent = "⬇️ Kaydır";
     $("bScroll").classList.remove("on");
   } else {
     let y = ed.scrollTop;
@@ -1161,7 +1220,7 @@ function toggleScroll() {
       y = Math.max(y, ed.scrollTop) + speed * 0.04;
       ed.scrollTop = y;
     }, 30);
-    $("bScroll").innerHTML = "⏸️ <span>Durdur</span>";
+    $("bScroll").textContent = "⏸️ Durdur";
     $("bScroll").classList.add("on");
   }
 }
