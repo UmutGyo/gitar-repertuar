@@ -25,6 +25,7 @@ section{flex:1;display:flex;flex-direction:column;min-width:0}
 #title{font-size:20px;font-weight:700;padding:10px 12px}
 #ed{flex:1;overflow:auto;padding:16px 20px;line-height:1.2;background:var(--inp);font:16px Consolas,'Courier New',monospace;white-space:pre-wrap;outline:none;-webkit-overflow-scrolling:touch}
 #ed p,#ed div{margin:0}
+#ed{touch-action:pan-x pan-y}
 #ed,#ed *{font-family:Consolas,'Courier New','Liberation Mono','DejaVu Sans Mono',ui-monospace,monospace!important}
 html,body{overflow-x:hidden}
 main,section,#info,#tools{min-width:0}
@@ -102,8 +103,13 @@ const SYS=new Set(["__calisma_defteri__","__calisma_defteri_yedek__","__calisma_
 
 let songs={},cur=null,off=0,speed=3,timer=null,saveT=null,keyMode=false,filters=new Set(),unsub=null;
 const ed=$("ed");
-let zm=+localStorage.zm||1;const setZ=v=>{zm=Math.round(Math.max(.5,Math.min(2,v))*10)/10;ed.style.zoom=zm;localStorage.zm=zm};setZ(zm);
+let zm=+localStorage.zm||(innerWidth<800?.75:1);const setZ=v=>{zm=Math.round(Math.max(.3,Math.min(2.5,v))*100)/100;ed.style.zoom=zm;localStorage.zm=zm};setZ(zm);
 $("zOut").onclick=()=>setZ(zm-.1);$("zIn").onclick=()=>setZ(zm+.1);
+let pd=0,pz=1;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+ed.addEventListener("touchstart",e=>{if(e.touches.length===2){pd=dist(e.touches);pz=zm}},{passive:true});
+ed.addEventListener("touchmove",e=>{if(e.touches.length===2&&pd){e.preventDefault();setZ(pz*dist(e.touches)/pd)}},{passive:false});
+ed.addEventListener("touchend",e=>{if(e.touches.length<2)pd=0});
+ed.addEventListener("wheel",e=>{if(e.ctrlKey){e.preventDefault();setZ(zm+(e.deltaY<0?.05:-.05))}},{passive:false});
 
 // ---- Tema ----
 function setTheme(n){const t=THEMES[n]||THEMES.Dark,k=["bg","sec","fg","ac","acf","bd","inp","sel"];k.forEach((x,i)=>document.documentElement.style.setProperty("--"+x,t[i]));localStorage.theme=n;document.documentElement.style.colorScheme=parseInt(t[0].slice(1,3),16)>128?"light":"dark"}
