@@ -14,7 +14,18 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 
-// --- 20 TEMA (Gitar App.py ile birebir) ---
+// --- TOAST BİLDİRİM ---
+let toastT = null;
+function showToast(msg) {
+  const t = $("toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+// --- 20 TEMA ---
 const THEMES = {
   "Dark":             ["#141418", "#1E1E24", "#F4F4F8", "#00ACC1", "#FFFFFF", "#3F3F4A", "#0B0B0E", "#2C2C36"],
   "Light":            ["#F8FAFC", "#FFFFFF", "#0F172A", "#2563EB", "#FFFFFF", "#CBD5E1", "#FFFFFF", "#DBEAFE"],
@@ -56,7 +67,7 @@ const SYS = new Set([
   "last_replace_color", "window_layout", "dialog_geometries", "button_orders"
 ]);
 
-// --- DAHİLİ SVG GİTAR AKOR KÜTÜPHANESİ (6 Tel: E A D G B e) ---
+// --- DAHİLİ SVG GİTAR AKOR KÜTÜPHANESİ ---
 const CHORD_SHAPES = {
   "C":   [-1, 3, 2, 0, 1, 0], "Cm":  [-1, 3, 5, 5, 4, 3], "C7":  [-1, 3, 2, 3, 1, 0], "Cmaj7": [-1, 3, 2, 0, 0, 0],
   "C#":  [-1, 4, 6, 6, 6, 4], "C#m": [-1, 4, 6, 6, 5, 4], "C#7": [-1, 4, 6, 4, 6, 4],
@@ -116,7 +127,7 @@ let saveT = null;
 let keyMode = false;
 let redMode = false;
 let alignMode = false;
-let alignSel = null; // { blockIdx, start, end, text }
+let alignSel = null;
 let filters = new Set();
 let unsubSongs = null;
 let unsubSettings = null;
@@ -125,7 +136,7 @@ let notebookRecords = JSON.parse(localStorage.nbRecords || "null") || {
   "Genel Notlar": { left: "", right: "", split: false }
 };
 let activeNbName = localStorage.nbActive || Object.keys(notebookRecords)[0] || "Genel Notlar";
-let listFont = JSON.parse(localStorage.listFont || "null") || { size: 15, bold: false, italic: false, color: "" };
+let listFont = JSON.parse(localStorage.listFont || "null") || { size: 16, bold: true, italic: false, color: "" };
 
 const ed = $("ed");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -135,19 +146,74 @@ const contrastFg = hex => {
   return (r * 299 + g * 587 + b * 114) / 1000 > 165 ? "#111827" : "#FFFFFF";
 };
 
-// --- ZOOM ---
-let zm = +localStorage.zm || (innerWidth < 800 ? 0.8 : 1);
-const setZ = v => {
-  zm = Math.round(Math.max(0.4, Math.min(2.5, v)) * 100) / 100;
-  ed.style.zoom = zm;
-  localStorage.zm = zm;
-};
-setZ(zm);
-$("zOut").onclick = () => setZ(zm - 0.1);
-$("zIn").onclick = () => setZ(zm + 0.1);
+// --- GERÇEK PT / PX FONT BOYUTU & İKİ PARMAKLA SIKIŞTIRMA (PINCH-TO-ZOOM) ---
+let edSize = +localStorage.edSize || (innerWidth < 850 ? 15 : 17);
+
+function setEdSize(px) {
+  edSize = Math.round(Math.max(9, Math.min(44, px)) * 10) / 10;
+  document.documentElement.style.setProperty("--ed-size", edSize + "px");
+  ed.style.fontSize = edSize + "px";
+  // HTML içinde gömülü eski font-size değerlerini de temizleyip güncel boyuta uyum sağlatır
+  ed.querySelectorAll("[style*='font-size']").forEach(el => {
+    el.style.fontSize = "";
+  });
+  if ($("zVal")) $("zVal").textContent = Math.round(edSize) + "px";
+  localStorage.edSize = edSize;
+}
+setEdSize(edSize);
+
+$("zOut").onclick = () => setEdSize(edSize - 1);
+$("zIn").onclick = () => setEdSize(edSize + 1);
+
+// Masaüstü Ctrl + Tekerlek ile pt küçültme/büyütme
 ed.addEventListener("wheel", e => {
-  if (e.ctrlKey) { e.preventDefault(); setZ(zm + (e.deltaY < 0 ? 0.05 : -0.05)); }
+  if (e.ctrlKey) {
+    e.preventDefault();
+    setEdSize(edSize + (e.deltaY < 0 ? 1 : -1));
+  }
 }, { passive: false });
+
+// Mobil İki Parmakla Sıkıştırma (Pinch-to-Zoom)
+let pinchStartDist = 0;
+let pinchStartSize = edSize;
+const getTouchDist = touches => Math.hypot(
+  touches[0].clientX - touches[1].clientX,
+  touches[0].clientY - touches[1].clientY
+);
+
+ed.addEventListener("touchstart", e => {
+  if (e.touches.length === 2) {
+    pinchStartDist = getTouchDist(e.touches);
+    pinchStartSize = edSize;
+  }
+}, { passive: true });
+
+ed.addEventListener("touchmove", e => {
+  if (e.touches.length === 2 && pinchStartDist > 0) {
+    e.preventDefault();
+    const scale = getTouchDist(e.touches) / pinchStartDist;
+    setEdSize(pinchStartSize * scale);
+  }
+}, { passive: false });
+
+ed.addEventListener("touchend", e => {
+  if (e.touches.length < 2) {
+    pinchStartDist = 0;
+  }
+});
+
+// --- MOBİL YAN MENÜ (DRAWER) KONTROLÜ ---
+function openSideDrawer() {
+  $("side").classList.add("open");
+  $("backdrop").classList.add("show");
+}
+function closeSideDrawer() {
+  $("side").classList.remove("open");
+  $("backdrop").classList.remove("show");
+}
+$("bList").onclick = () => $("side").classList.contains("open") ? closeSideDrawer() : openSideDrawer();
+$("bCloseSide").onclick = closeSideDrawer;
+$("backdrop").onclick = closeSideDrawer;
 
 // --- TEMA & LİSTE FONT ---
 function applyListFont() {
@@ -167,7 +233,7 @@ function setTheme(n) {
   document.documentElement.style.colorScheme = parseInt(t[0].slice(1, 3), 16) > 128 ? "light" : "dark";
 }
 $("theme").innerHTML = Object.keys(THEMES).map(n => `<option>${n}</option>`).join("");
-$("theme").onchange = e => setTheme(e.target.value);
+$("theme").onchange = e => { setTheme(e.target.value); showToast(`Tema: ${e.target.value}`); };
 setTheme(localStorage.theme || "Dark");
 $("theme").value = localStorage.theme || "Dark";
 
@@ -309,6 +375,7 @@ $("list").addEventListener("drop", async e => {
   });
   renderList();
   await batch.commit();
+  showToast("Sıralama güncellendi");
 });
 
 $("list").onclick = async e => {
@@ -322,16 +389,20 @@ $("list").onclick = async e => {
       await setDoc(doc(db, "songs", id), { name: songs[id].name }, { merge: true });
       renderList();
       if (cur === id) show(true);
+      showToast("Şarkı adı güncellendi");
     }
   } else if (t.dataset.d) {
-    if (confirm(`"${songs[id].name}" silinsin mi?`)) await deleteDoc(doc(db, "songs", id));
+    if (confirm(`"${songs[id].name}" silinsin mi?`)) {
+      await deleteDoc(doc(db, "songs", id));
+      showToast("Şarkı silindi");
+    }
   } else {
     clearAlignSel();
     cur = id;
     off = 0;
     show();
     renderList();
-    $("side").classList.remove("open");
+    closeSideDrawer();
   }
 };
 
@@ -348,6 +419,8 @@ $("bAdd").onclick = async () => {
   cur = id;
   show();
   renderList();
+  closeSideDrawer();
+  showToast(`"${n.trim()}" eklendi`);
 };
 
 $("tagf").onclick = e => {
@@ -373,9 +446,7 @@ $("tagf").onclick = e => {
   renderList();
 };
 
-$("bList").onclick = () => $("side").classList.toggle("open");
 $("bTools").onclick = () => { document.body.classList.toggle("tb"); $("bTools").classList.toggle("on"); };
-document.querySelector("section").addEventListener("click", () => $("side").classList.remove("open"));
 
 // --- ŞARKI GÖSTERİMİ & BANNER ---
 function rhyOpts(s) {
@@ -418,6 +489,7 @@ function show(keep) {
   if (/<(span|p|br|div|font)\b/i.test(h)) ed.innerHTML = h;
   else ed.textContent = h;
 
+  setEdSize(edSize);
   $("tab").value = s.tab_not || "";
   if (keep) ed.scrollTop = st;
   else { ed.scrollTop = 0; off = 0; }
@@ -449,6 +521,7 @@ $("bAddRhy").onclick = () => {
     customRhythms.push(r.trim());
     saveMetaToCloud();
     if (cur) { upd("ritim", r.trim()); show(true); renderList(); }
+    showToast("Yeni ritim eklendi");
   }
 };
 $("bDelRhy").onclick = () => {
@@ -457,6 +530,7 @@ $("bDelRhy").onclick = () => {
   customRhythms = customRhythms.filter(x => x !== val);
   saveMetaToCloud();
   if (cur) rhyOpts(songs[cur]);
+  showToast("Ritim silindi");
 };
 
 $("tags").onclick = e => {
@@ -588,6 +662,7 @@ function transpose(n) {
   upd("sozler", ed.innerHTML);
   updateTransposeBtn();
   renderChordDiagrams();
+  showToast(`Transpoze: ${off > 0 ? "+" + off : off}`);
 }
 $("tDn").onclick = () => transpose(-1);
 $("tUp").onclick = () => transpose(1);
@@ -598,7 +673,7 @@ $("bRedMode").onclick = () => {
   redMode = !redMode;
   $("bRedMode").classList.toggle("on", redMode);
   $("bRedMode").textContent = redMode ? "🔴 Akor Boya (B): AÇIK" : "🔴 Akor Boya";
-  if (redMode) ed.focus();
+  if (redMode) { ed.focus(); showToast("Akor Boya açık: Akoru seçip 'B' tuşuna basın"); }
 };
 
 function colorAllSelectedRed() {
@@ -632,9 +707,10 @@ function colorAllSelectedRed() {
   sel.removeAllRanges();
   upd("sozler", ed.innerHTML);
   renderChordDiagrams();
+  showToast(`"${word}" akorları kırmızıya boyandı`);
 }
 
-// --- AKOR HİZALAMA (TIKLA-IŞINLA + HAYALET ÖNİZLEME + ALT+OK) ---
+// --- AKOR HİZALAMA ---
 function clearAlignSel() {
   alignSel = null;
   $("ghost").style.display = "none";
@@ -648,6 +724,7 @@ $("bAlign").onclick = () => {
   $("bAlign").classList.toggle("on", alignMode);
   ed.classList.toggle("align-cursor", alignMode);
   ed.contentEditable = !!cur && !document.body.classList.contains("stage") && !alignMode;
+  if (alignMode) showToast("Hizala açık: Kırmızı akora dokun, sonra hedef yere dokun");
 };
 
 function getCharWidth() {
@@ -684,7 +761,6 @@ ed.addEventListener("click", e => {
     return;
   }
 
-  // Hedef konuma taşıma
   const cw = getCharWidth();
   const edRect = ed.getBoundingClientRect();
   const clickCol = Math.max(0, Math.round((e.clientX - edRect.left - 20 + ed.scrollLeft) / cw));
@@ -732,7 +808,6 @@ ed.addEventListener("click", e => {
   upd("sozler", ed.innerHTML);
 });
 
-// Alt + Sol/Sağ Ok ile akor kaydırma
 ed.addEventListener("keydown", e => {
   if (e.key === "Escape" && alignSel) { clearAlignSel(); return; }
   if (redMode && e.key.toLowerCase() === "b" && !e.ctrlKey && !e.altKey) {
@@ -759,7 +834,7 @@ ed.addEventListener("keydown", e => {
   }
 });
 
-// --- BUL & DEĞİŞTİR / TOPLU BOYA DİYALOĞU ---
+// --- BUL & DEĞİŞTİR / TOPLU BOYA ---
 $("bFind").onclick = () => {
   if (!cur) return alert("Önce bir şarkı seçin.");
   const dlg = $("dlg");
@@ -823,7 +898,7 @@ $("bFind").onclick = () => {
     });
     upd("sozler", ed.innerHTML);
     renderChordDiagrams();
-    alert(`Toplam ${count} eşleşme güncellendi.`);
+    showToast(`Toplam ${count} eşleşme güncellendi`);
     dlg.close();
   };
 };
@@ -835,7 +910,7 @@ $("bListFont").onclick = () => {
     <div class="dh"><span>🔠 Repertuar Liste Görünümü</span><button onclick="this.closest('dialog').close()">✕</button></div>
     <div style="padding:14px;display:flex;flex-direction:column;gap:12px">
       <label>Yazı Boyutu: <b id="lfVal">${listFont.size}px</b></label>
-      <input type="range" id="lfSize" min="11" max="30" value="${listFont.size}">
+      <input type="range" id="lfSize" min="12" max="30" value="${listFont.size}">
       <div style="display:flex;gap:14px">
         <label><input type="checkbox" id="lfBold" ${listFont.bold ? "checked" : ""}> Kalın (Bold)</label>
         <label><input type="checkbox" id="lfItalic" ${listFont.italic ? "checked" : ""}> İtalik</label>
@@ -865,7 +940,7 @@ $("bListFont").onclick = () => {
   };
 };
 
-// --- ÇALIŞMA DEFTERİ (ÇOKLU KAYIT + 2 SAYFA + ONAY KUTUSU + SIRALA) ---
+// --- ÇALIŞMA DEFTERİ ---
 $("bNb").onclick = () => {
   const dlg = $("dlg");
   const saveNbState = () => {
@@ -895,7 +970,7 @@ $("bNb").onclick = () => {
         <button id="nbNum">🔢 Sırala</button>
         <button id="nbChk">☑️ Onay Kutusu</button>
         <button id="nbSplit" class="${rec.split ? "on" : ""}">📄 2 Sayfa Böl</button>
-        ${Object.entries(TAGS).slice(0, 5).map(([tn, c]) => `<button data-nbc="${c}" style="color:${c};padding:2px 7px">●</button>`).join("")}
+        ${Object.entries(TAGS).slice(0, 5).map(([tn, c]) => `<button data-nbc="${c}" style="color:${c};padding:2px 8px">●</button>`).join("")}
       </div>
       <div class="nb-wrap">
         <div class="nb-side">
@@ -907,8 +982,8 @@ $("bNb").onclick = () => {
             ${names.map(n => `<div class="nb-rec ${n === activeNbName ? "sel" : ""}" data-rec="${esc(n)}">
               <span>📝 ${esc(n)}</span>
               <span>
-                <span data-nbren="${esc(n)}" style="padding:2px 4px">✎</span>
-                <span data-nbdel="${esc(n)}" style="padding:2px 4px">🗑</span>
+                <span data-nbren="${esc(n)}" style="padding:3px 5px">✎</span>
+                <span data-nbdel="${esc(n)}" style="padding:3px 5px">🗑</span>
               </span>
             </div>`).join("")}
           </div>
@@ -927,9 +1002,8 @@ $("bNb").onclick = () => {
     $("nbLeft").oninput = saveNbState;
     $("nbRight").oninput = saveNbState;
 
-    // Onay kutusu tıklama
     [$("nbLeft"), $("nbRight")].forEach(pg => {
-      pg.addEventListener("click", e => {
+      pg.addEventListener("click", () => {
         const sel = window.getSelection();
         if (!sel || !sel.anchorNode || sel.anchorNode.nodeType !== 3) return;
         const txt = sel.anchorNode.nodeValue;
@@ -1079,7 +1153,7 @@ function toggleScroll() {
   if (timer) {
     clearInterval(timer);
     timer = null;
-    $("bScroll").textContent = "⬇️ Kaydır";
+    $("bScroll").innerHTML = "⬇️ <span>Kaydır</span>";
     $("bScroll").classList.remove("on");
   } else {
     let y = ed.scrollTop;
@@ -1087,7 +1161,7 @@ function toggleScroll() {
       y = Math.max(y, ed.scrollTop) + speed * 0.04;
       ed.scrollTop = y;
     }, 30);
-    $("bScroll").textContent = "⏸️ Durdur";
+    $("bScroll").innerHTML = "⏸️ <span>Durdur</span>";
     $("bScroll").classList.add("on");
   }
 }
@@ -1100,6 +1174,7 @@ function stage() {
   const on = document.body.classList.toggle("stage");
   $("bStage").classList.toggle("on", on);
   ed.contentEditable = !!cur && !on && !alignMode;
+  showToast(on ? "Sahne Modu: AÇIK" : "Sahne Modu: KAPALI");
 }
 $("bStage").onclick = stage;
 
@@ -1114,6 +1189,7 @@ $("bKey").onclick = () => {
   keyMode = !keyMode;
   $("bKey").classList.toggle("on", keyMode);
   $("bKey").textContent = keyMode ? "⌨️ Kısayol: AÇIK" : "⌨️ Kısayol";
+  showToast(keyMode ? "Klavye Kısayolları Aktif" : "Klavye Kısayolları Kapalı");
 };
 
 document.addEventListener("keydown", e => {
@@ -1168,7 +1244,7 @@ $("file").onchange = async e => {
     notebookRecords = { ...notebookRecords, ...j.__calisma_defteri_kayitlar__ };
     saveMetaToCloud();
   }
-  alert("Aktarma tamamlandı!");
+  showToast(`${items.length} şarkı başarıyla aktarıldı`);
   e.target.value = "";
 };
 
@@ -1208,7 +1284,7 @@ $("mfile").onchange = async e => {
     else if (!(k in web)) only[k] = v;
   });
   dl("repertuar_data.json", { ...sys, ...web, ...only });
-  alert(`Hazır: ${Object.keys(web).length} şarkı web'den alındı, ${Object.keys(only).length} eski şarkı korundu.`);
+  showToast(`Birleştirildi: ${Object.keys(web).length} güncel şarkı`);
 };
 
 // --- SAHNE KADROSU ---
@@ -1242,7 +1318,7 @@ function renderDlg() {
   const people = [...new Set(Object.values(songs).flatMap(s => getLine(s).map(r => r.person.trim())).filter(Boolean))];
   $("ppl").innerHTML = people.map(p => `<option value="${esc(p)}">`).join("");
   dlg.innerHTML = `
-    <div class="dh"><span>🎵 ${esc(songs[cur].name.toUpperCase())} — SAHNE PLANI &amp; ROL DAĞILIMI</span><button data-a="cancel">✕</button></div>
+    <div class="dh"><span>🎵 ${esc(songs[cur].name.toUpperCase())} — SAHNE PLANI</span><button data-a="cancel">✕</button></div>
     ${roles.map((r, i) => `<div class="rc" data-i="${i}">
       <div class="rr">
         <select data-f="icon">${ICONS.map(x => `<option${x === r.icon ? " selected" : ""}>${x}</option>`).join("")}</select>
@@ -1299,6 +1375,7 @@ dlg.addEventListener("click", async e => {
     updateBanner();
     renderList();
     dlg.close();
+    showToast("Sahne kadrosu kaydedildi");
   } else if (a === "copy") {
     await copyLine();
   }
@@ -1318,7 +1395,7 @@ async function copyLine() {
     });
     await b.commit();
   }
-  alert("Kadro kopyalandı.");
+  showToast(`Kadro ${t.length} şarkıya kopyalandı`);
 }
 
 $("bLine").onclick = () => {
