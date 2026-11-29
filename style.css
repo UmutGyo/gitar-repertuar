@@ -1,3 +1,15 @@
+/* Tüm Platformlarda (Windows, Android, iOS) Consola Eşdeğeri Sabit Genişlikli Font Tanımı */
+@font-face {
+  font-family: 'AppConsolas';
+  src: local('Consolas'),
+       local('Roboto Mono'),
+       local('Droid Sans Mono'),
+       local('Menlo'),
+       local('Liberation Mono'),
+       local('DejaVu Sans Mono'),
+       local('Courier New');
+}
+
 :root {
   --bg: #141418;
   --sec: #1E1E24;
@@ -21,7 +33,7 @@
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
-  font-family: Consolas, 'Courier New', 'Liberation Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
+  font-family: 'AppConsolas', Consolas, 'Roboto Mono', 'Droid Sans Mono', 'Menlo', 'Courier New', monospace !important;
 }
 
 html, body {
@@ -50,7 +62,12 @@ button, select, input, textarea {
   padding: 5px 9px;
   min-height: 34px;
   font-size: 13px;
+  text-align: center;
   transition: transform 0.12s var(--ease), background-color 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+
+input[type="text"], input[type="email"], input[type="password"], input:not([type]), textarea {
+  text-align: left;
 }
 
 button {
@@ -87,6 +104,7 @@ button.danger {
 .pill-group {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   background: var(--inp);
   border: 1px solid var(--bd);
   border-radius: 7px;
@@ -104,14 +122,16 @@ button.danger {
 .pill-group button:hover { background: var(--sel); color: var(--fg); }
 .pill-group span { padding: 0 5px; font-size: 12px; font-weight: 700; color: var(--ac); }
 
+/* TÜM BARLARDA BUTONLAR MERKEZDE (CENTER) TOPLANIR */
 .bar {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
   gap: 5px;
   padding: 6px 8px;
   background: var(--sec);
   border-bottom: 1px solid var(--bd);
-  align-items: center;
   flex-shrink: 0;
 }
 
@@ -121,16 +141,22 @@ button.danger {
   -webkit-backdrop-filter: blur(10px);
   position: relative;
   z-index: 6;
+  transition: max-height 0.28s var(--ease), opacity 0.22s var(--ease), padding 0.28s var(--ease);
 }
 
 #top {
   flex-wrap: nowrap;
+  justify-content: safe center;
   overflow-x: auto;
   scrollbar-width: thin;
   -webkit-overflow-scrolling: touch;
 }
 
 .sep { opacity: 0.3; user-select: none; }
+
+#tagf {
+  justify-content: center;
+}
 
 #tagf button, #tags button {
   padding: 2px 8px;
@@ -142,20 +168,21 @@ button.danger {
 .tag-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  justify-content: center;
   align-items: center;
+  gap: 4px;
 }
 
 .empty { opacity: 0.65; padding: 24px; text-align: center; line-height: 1.6; }
 #ed:empty::before { content: attr(data-ph); opacity: 0.45; }
 
 body:not(.has) #info,
-body:not(.has) #tools,
+body:not(.has) #tagsBar,
 body:not(.has) #stageBanner { display: none; }
 
 #app { display: none; flex: 1; min-height: 0; flex-direction: column; }
 
-/* 3 SÜTUNLU ANA ÇALIŞMA ALANI (MASAÜSTÜ GİBİ) */
+/* 3 SÜTUNLU ANA ÇALIŞMA ALANI */
 main#workspace {
   flex: 1;
   display: flex;
@@ -188,8 +215,9 @@ aside#side {
 
 .dockTitle {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
+  gap: 8px;
   padding: 5px 10px;
   font-size: 12px;
   font-weight: 700;
@@ -232,11 +260,11 @@ aside#side {
 .song small { opacity: 0.65; font-size: 11px; display: block; }
 .song-dots { display: inline-flex; gap: 3px; margin-left: 5px; vertical-align: middle; }
 .song-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.song-acts { display: flex; gap: 2px; flex-shrink: 0; }
+.song-acts { display: flex; gap: 2px; flex-shrink: 0; justify-content: center; }
 .song span.x { opacity: 0.75; padding: 3px 5px; border-radius: 4px; font-size: 13px; }
 .song span.x:hover { background: var(--inp); opacity: 1; }
 
-/* TUTUP SÜRÜKLEME AYRAÇLARI (RESIZERS) */
+/* TUTUP SÜRÜKLEME AYRAÇLARI */
 .resizer-v {
   width: 6px;
   background: var(--bd);
@@ -264,14 +292,22 @@ section#centerPane {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  position: relative;
+}
+
+.collapsible-header {
+  overflow: hidden;
+  max-height: 260px;
+  transition: max-height 0.28s var(--ease), opacity 0.22s var(--ease);
+  flex-shrink: 0;
 }
 
 #title {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 700;
-  padding: 8px 12px 4px;
+  padding: 7px 12px 3px;
   text-align: center;
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
 }
 
 #stageBanner {
@@ -327,7 +363,25 @@ section#centerPane {
   white-space: pre;
 }
 
-/* SAĞ DOCK (MASAÜSTÜNDE SAĞDA ÜST-ALT PANEL) */
+/* Menüleri geri açma butonu (sözler kaydırılırken gizlendiğinde çıkar) */
+.floating-restore {
+  display: none;
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  min-height: 28px;
+  padding: 3px 12px;
+  font-size: 11px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sec) 85%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--ac);
+  opacity: 0.88;
+}
+
+/* SAĞ DOCK */
 #rightDock {
   width: var(--right-w);
   min-width: 210px;
@@ -359,8 +413,10 @@ section#centerPane {
 
 .dockHead {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 5px 8px;
   background: color-mix(in srgb, var(--bg) 55%, var(--sec));
   font-size: 12px;
@@ -368,6 +424,11 @@ section#centerPane {
   color: var(--ac);
   border-bottom: 1px solid var(--bd);
   flex-shrink: 0;
+}
+.dockHeadBtns {
+  display: inline-flex;
+  justify-content: center;
+  gap: 4px;
 }
 
 #chordGrid {
@@ -473,11 +534,13 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
   font-weight: 700;
   border-bottom: 1px solid var(--bd);
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
+  gap: 10px;
+  text-align: center;
 }
 .rc { padding: 8px 12px; border-bottom: 1px solid var(--bd); }
-.rr { display: flex; flex-wrap: wrap; gap: 6px; }
+.rr { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .rr input { flex: 1 1 120px; min-width: 0; }
 .rr select { width: 68px; }
 #prev {
@@ -527,20 +590,36 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .nb-ed:focus { border-color: var(--ac); }
 .nb-ed:empty::before { content: attr(data-ph); opacity: 0.45; }
 
-#bTools { display: none; }
-
-/* MOBİL DÜZEN (KAYMA OLMADAN TEMİZ YERLEŞİM) */
+/* MOBİL DÜZEN: KAYDIRIRKEN ÜST BARLAR OTOMATİK GİZLENİR, SÖZLERE TAM EKRAN AÇILIR */
 @media (max-width: 900px) {
   button, select, input {
-    min-height: 38px;
-    font-size: 14px;
-    padding: 5px 10px;
+    min-height: 36px;
+    font-size: 13px;
+    padding: 4px 9px;
   }
   .mobile-only { display: inline-flex; }
   .resizer-v { display: none !important; }
 
   main#workspace {
     flex-direction: column;
+  }
+
+  /* Kaydırma sırasında üst menüleri kompaktlaştırıp söz alanını büyütme */
+  body.compact-scroll #songHeader {
+    max-height: 0 !important;
+    opacity: 0;
+    pointer-events: none;
+  }
+  body.compact-scroll #top {
+    max-height: 0 !important;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+    overflow: hidden;
+  }
+  body.compact-scroll .floating-restore {
+    display: inline-flex;
   }
 
   /* Sol menü mobilde kayar çekmece */
@@ -558,43 +637,36 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
   }
   aside#side.open { transform: translateX(0); }
 
-  /* Orta bölüm mobilde taşmasız sarılır */
   #title { font-size: 16px; padding: 6px 8px 2px; }
-  #info, #tools {
-    flex-wrap: wrap;
-    padding: 5px 6px;
+  #info, #tagsBar {
+    justify-content: center;
+    padding: 4px 6px;
     gap: 4px;
   }
-  #info select { flex: 1 1 115px; min-width: 0; }
-  .tag-row { width: 100%; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+  #info select { flex: 1 1 110px; min-width: 0; max-width: 48%; }
   #ed { padding: 10px 12px; }
 
-  /* Sağ dock mobilde alta geçer ve boyutu sürüklenebilir */
+  /* Sağ dock mobilde alta geçer (varsayılan kapalı başlar ki sözler tam görünsün) */
   #rightDock {
     width: 100%;
     max-width: none;
-    height: 32vh;
+    height: 30vh;
     border-top: 2px solid var(--bd);
     flex-direction: row;
   }
   #chordBox {
-    width: 50%;
+    flex: 1;
     height: 100% !important;
     border-right: 1px solid var(--bd);
   }
   #tabBox {
-    width: 50%;
+    flex: 1;
     height: 100% !important;
   }
   .resizer-h { display: none; }
 
   .nb-wrap { flex-direction: column; }
   .nb-side { width: 100%; max-height: 150px; border-right: none; border-bottom: 1px solid var(--bd); }
-}
-
-@media (max-height: 520px) {
-  #bTools { display: inline-flex; }
-  body:not(.tb) #info, body:not(.tb) #tools { display: none; }
 }
 
 @media print {

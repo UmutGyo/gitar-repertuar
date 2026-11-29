@@ -67,7 +67,7 @@ const SYS = new Set([
   "last_replace_color", "window_layout", "dialog_geometries", "button_orders"
 ]);
 
-// --- TUTUP SÜRÜKLEYEREK PANEL BOYUTLANDIRMA (SPLIT RESIZERS) ---
+// --- TUTUP SÜRÜKLEYEREK PANEL BOYUTLANDIRMA ---
 function initResizers() {
   const r = document.documentElement.style;
   if (localStorage.leftW) r.setProperty("--left-w", localStorage.leftW + "px");
@@ -242,6 +242,23 @@ ed.addEventListener("touchend", e => {
   if (e.touches.length < 2) pinchStartDist = 0;
 });
 
+// --- MOBİLDE KAYDIRIRKEN ÜST MENÜLERİ OTOMATİK GİZLEME (SÖZLERE MAKSİMUM ALAN) ---
+let lastScrollTop = 0;
+ed.addEventListener("scroll", () => {
+  if (innerWidth > 900) return;
+  const st = ed.scrollTop;
+  if (st > 35 && st > lastScrollTop + 6) {
+    document.body.classList.add("compact-scroll");
+  } else if (st <= 10 || st < lastScrollTop - 18) {
+    document.body.classList.remove("compact-scroll");
+  }
+  lastScrollTop = st;
+}, { passive: true });
+
+$("bShowBars").onclick = () => {
+  document.body.classList.remove("compact-scroll");
+};
+
 // --- YAN MENÜ KONTROLÜ ---
 function openSideDrawer() {
   $("side").classList.add("open");
@@ -273,6 +290,12 @@ function syncRightDockVisibility() {
   $("rightDock").classList.toggle("all-hidden", bothHidden);
   $("resRight").style.display = bothHidden ? "none" : "";
   $("resRightSplit").style.display = (cHidden || tHidden) ? "none" : "";
+}
+// Mobilde şarkı sözlerinin geniş görünmesi için sağ paneller başlangıçta kapalı başlar, butona basınca açılır
+if (innerWidth <= 900) {
+  $("chordBox").classList.add("hidden");
+  $("tabBox").classList.add("hidden");
+  syncRightDockVisibility();
 }
 $("bChordsPanel").onclick = () => { $("chordBox").classList.toggle("hidden"); syncRightDockVisibility(); };
 $("bTabPanel").onclick = () => { $("tabBox").classList.toggle("hidden"); syncRightDockVisibility(); };
@@ -462,6 +485,7 @@ $("list").onclick = async e => {
     }
   } else {
     clearAlignSel();
+    document.body.classList.remove("compact-scroll");
     cur = id;
     off = 0;
     show();
@@ -509,8 +533,6 @@ $("tagf").onclick = e => {
   });
   renderList();
 };
-
-$("bTools").onclick = () => { document.body.classList.toggle("tb"); $("bTools").classList.toggle("on"); };
 
 // --- ŞARKI GÖSTERİMİ & BANNER ---
 function rhyOpts(s) {
@@ -605,29 +627,6 @@ $("tags").onclick = e => {
   upd("tags", [...a]);
   show(true);
   renderList();
-};
-
-$("tools").onclick = e => {
-  const c = e.target.dataset.c;
-  if (c) {
-    ed.focus();
-    document.execCommand("styleWithCSS", false, true);
-    document.execCommand("foreColor", false, c);
-    upd("sozler", ed.innerHTML);
-    renderChordDiagrams();
-  }
-};
-$("cp").onchange = e => {
-  ed.focus();
-  document.execCommand("styleWithCSS", false, true);
-  document.execCommand("foreColor", false, e.target.value);
-  upd("sozler", ed.innerHTML);
-};
-$("bClr").onclick = () => {
-  ed.focus();
-  document.execCommand("removeFormat");
-  upd("sozler", ed.innerHTML);
-  renderChordDiagrams();
 };
 
 // --- KIRMIZI AKOR ALGILAMA & DİYAGRAMLAR ---
@@ -915,12 +914,11 @@ $("bFind").onclick = () => {
       <label>Yeni Değer (Sadece boyamak için boş bırakın):</label>
       <input id="fRep" placeholder="Örn: Em">
       <label>Yazı Rengi (İsteğe bağlı):</label>
-      <div style="display:flex;gap:8px;align-items:center">
+      <div style="display:flex;gap:8px;align-items:center;justify-content:center">
         <input type="checkbox" id="fUseCol" checked>
         <input type="color" id="fCol" value="#FF2A2A" style="width:60px">
       </div>
       <div class="bar" style="border:none;padding:6px 0">
-        <span style="flex:1"></span>
         <button onclick="this.closest('dialog').close()">İptal</button>
         <button id="fApply" class="on">Tümüne Uygula</button>
       </div>
@@ -979,17 +977,16 @@ $("bListFont").onclick = () => {
     <div style="padding:14px;display:flex;flex-direction:column;gap:12px">
       <label>Yazı Boyutu: <b id="lfVal">${listFont.size}px</b></label>
       <input type="range" id="lfSize" min="11" max="30" value="${listFont.size}">
-      <div style="display:flex;gap:14px">
+      <div style="display:flex;gap:14px;justify-content:center">
         <label><input type="checkbox" id="lfBold" ${listFont.bold ? "checked" : ""}> Kalın (Bold)</label>
         <label><input type="checkbox" id="lfItalic" ${listFont.italic ? "checked" : ""}> İtalik</label>
       </div>
-      <div style="display:flex;gap:8px;align-items:center">
+      <div style="display:flex;gap:8px;align-items:center;justify-content:center">
         <span>Özel Renk:</span>
         <input type="color" id="lfColor" value="${listFont.color || "#00ACC1"}" style="width:54px">
         <button id="lfResetCol">Temaya Dön</button>
       </div>
       <div class="bar" style="border:none;padding:4px 0">
-        <span style="flex:1"></span>
         <button id="lfSave" class="on">Kaydet</button>
       </div>
     </div>`;
@@ -1042,7 +1039,7 @@ $("bNb").onclick = () => {
       </div>
       <div class="nb-wrap">
         <div class="nb-side">
-          <div style="display:flex;gap:4px">
+          <div style="display:flex;gap:4px;justify-content:center">
             <button id="nbNew" class="on" style="flex:1">➕ Yeni</button>
             <button id="nbSaveAs" style="flex:1">💾 Kopyala</button>
           </div>
@@ -1177,12 +1174,11 @@ $("bPdf").onclick = () => {
     <div style="padding:14px;display:flex;flex-direction:column;gap:12px">
       <label>Yazı Boyutu: <b id="pdfSzLbl">13pt</b></label>
       <input type="range" id="pdfSz" min="8" max="24" value="13">
-      <div style="display:flex;gap:16px">
+      <div style="display:flex;gap:16px;justify-content:center">
         <label><input type="radio" name="pdfDir" value="1" checked> 📄 Dikey (Tek Sütun)</label>
         <label><input type="radio" name="pdfDir" value="2"> 🖺 Yatay (Yan Yana 2 Sütun)</label>
       </div>
       <div class="bar" style="border:none;padding:4px 0">
-        <span style="flex:1"></span>
         <button onclick="this.closest('dialog').close()">İptal</button>
         <button id="pdfGo" class="on">PDF Oluştur / Yazdır</button>
       </div>
@@ -1216,6 +1212,7 @@ function toggleScroll() {
     $("bScroll").classList.remove("on");
   } else {
     let y = ed.scrollTop;
+    if (innerWidth <= 900) document.body.classList.add("compact-scroll");
     timer = setInterval(() => {
       y = Math.max(y, ed.scrollTop) + speed * 0.04;
       ed.scrollTop = y;
@@ -1393,7 +1390,6 @@ function renderDlg() {
     <div class="bar">
       <button data-a="copy">📋 Kişileri Diğer Şarkılara Kopyala</button>
       <button data-a="reset">🔄 Varsayılan</button>
-      <span style="flex:1"></span>
       <button data-a="cancel">İptal</button>
       <button class="on" data-a="save">💾 Kaydet</button>
     </div>`;
