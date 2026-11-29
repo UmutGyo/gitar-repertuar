@@ -140,3 +140,17 @@ $("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;let j;
    b.set(doc(collection(db,"songs")),{name,order:base+i+k+1,sozler:h,tab_not:v.tab_not||"",kapo:v.kapo||"Yok",ritim:v.ritim||"4/4",tags:v.tags||[],lineup:v.lineup||[]})});
   await b.commit()}
  alert("Aktarma tamam. Not: akor resimleri (yerel dosya yolları) bu sürümde taşınmadı.");e.target.value=""};
+
+// ---- Yedek / .py ile birleştir ----
+const dl=(name,obj)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,4)],{type:"application/json"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+const qtSong=(s,old={})=>({sozler:"",tab_not:"",kapo:"Yok",ritim:"4/4",akorlar_not:"",chord_type:"none",chord_data:"",tags:[],lineup:[],...old,
+ sozler:s.sozler||"",tab_not:s.tab_not||"",kapo:s.kapo||"Yok",ritim:s.ritim||"4/4",tags:s.tags||[],...(s.lineup&&s.lineup.length?{lineup:s.lineup}:{})});
+function webSongs(old={}){const out={};sorted().forEach(([,s])=>{let n=s.name,i=2;while(n in out)n=`${s.name} (${i++})`;out[n]=qtSong(s,old[n])});return out}
+$("bBak").onclick=()=>dl(`Gitar_Repertuar_Yedek_${new Date().toISOString().slice(0,10)}.json`,webSongs());
+$("bMerge").onclick=()=>$("mfile").click();
+$("mfile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;let old;
+ try{old=JSON.parse(await f.text())}catch{return alert("Geçersiz JSON dosyası.")}
+ const web=webSongs(old),sys={},only={};
+ Object.entries(old).forEach(([k,v])=>{if(SYS.has(k)||!(v&&typeof v==="object"&&"sozler" in v))sys[k]=v;else if(!(k in web))only[k]=v});
+ dl("repertuar_data.json",{...sys,...web,...only});
+ alert(`Hazır: ${Object.keys(web).length} şarkı web'den alındı, ${Object.keys(only).length} şarkı yalnızca eski dosyada olduğu için korundu.`)};
