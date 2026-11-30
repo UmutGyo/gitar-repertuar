@@ -68,7 +68,7 @@ button, select, input, textarea {
   min-height: 33px;
   font-size: 13px;
   text-align: center;
-  transition: transform 0.14s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  transition: transform 0.14s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), opacity 0.2s var(--ease);
 }
 
 input[type="text"], input[type="email"], input[type="password"], input:not([type]), textarea {
@@ -134,7 +134,7 @@ button.danger {
 .pill-group button:hover { background: var(--sel); color: var(--fg); }
 .pill-group span { padding: 0 5px; font-size: 12px; font-weight: 700; color: var(--ac); }
 
-/* BARLAR VE ORTALANMIŞ BUTONLAR */
+/* BARLAR */
 .bar {
   display: flex;
   flex-wrap: wrap;
@@ -145,6 +145,7 @@ button.danger {
   background: var(--sec);
   border-bottom: 1px solid var(--bd);
   flex-shrink: 0;
+  transition: opacity 0.25s var(--ease), max-height 0.28s var(--ease);
 }
 
 .glass-bar {
@@ -179,7 +180,7 @@ body.top-hidden #top { display: none !important; }
 }
 body.top-hidden .restore-top-btn { display: inline-flex; }
 
-/* AÇILIR MENÜLER (#top DIŞINDA SABİT KONUMLU — HER CİHAZDA KESİLMEDEN ÇALIŞIR) */
+/* AÇILIR MENÜLER */
 .dropdown-panel {
   display: none;
   position: fixed;
@@ -219,14 +220,18 @@ body.top-hidden .restore-top-btn { display: inline-flex; }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@keyframes panelOpen {
-  from { opacity: 0; transform: scale(0.97); }
-  to { opacity: 1; transform: scale(1); }
+@keyframes fadeOnly {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes fadeSlide {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+.song-fade {
+  animation: fadeOnly 0.26s var(--ease);
 }
 
 #tagf button, #tags button {
@@ -270,7 +275,7 @@ main#workspace {
   inset: 0;
   background: rgba(0, 0, 0, 0.65);
   z-index: 15;
-  animation: fadeSlide 0.2s var(--ease);
+  animation: fadeOnly 0.2s var(--ease);
 }
 #backdrop.show { display: block; }
 
@@ -286,13 +291,13 @@ aside#side {
   overflow: hidden;
   opacity: 1;
   transform: translateX(0);
-  transition: width 0.28s var(--ease), min-width 0.28s var(--ease), opacity 0.22s var(--ease), transform 0.28s var(--ease);
+  transition: width 0.3s var(--ease), min-width 0.3s var(--ease), opacity 0.24s var(--ease), transform 0.3s var(--ease);
 }
 aside#side.closed {
   width: 0 !important;
   min-width: 0 !important;
   opacity: 0;
-  transform: translateX(-18px);
+  transform: translateX(-20px);
   pointer-events: none;
 }
 
@@ -363,7 +368,7 @@ aside#side.closed {
   flex-shrink: 0;
   position: relative;
   z-index: 4;
-  transition: background-color 0.15s, width 0.2s var(--ease), opacity 0.2s;
+  transition: background-color 0.15s, width 0.25s var(--ease), opacity 0.25s;
 }
 .resizer-v:hover, .resizer-v.active { background: var(--ac); }
 
@@ -372,7 +377,7 @@ aside#side.closed {
   background: var(--bd);
   cursor: row-resize;
   flex-shrink: 0;
-  transition: background-color 0.15s;
+  transition: background-color 0.15s, height 0.25s var(--ease), opacity 0.25s;
 }
 .resizer-h:hover, .resizer-h.active { background: var(--ac); }
 
@@ -406,7 +411,7 @@ section#centerPane {
   overflow: hidden;
   max-height: 220px;
   opacity: 1;
-  transition: max-height 0.28s var(--ease), opacity 0.22s var(--ease);
+  transition: max-height 0.3s var(--ease), opacity 0.24s var(--ease);
 }
 #subHeader.closed {
   max-height: 0 !important;
@@ -422,6 +427,7 @@ section#centerPane {
   border-radius: 6px;
   font-size: 12px;
   text-align: center;
+  transition: opacity 0.28s var(--ease);
 }
 
 #edWrap {
@@ -431,23 +437,24 @@ section#centerPane {
   min-height: 0;
 }
 
-/* NOTEPAD TARZI SIKI SATIR ARALIĞI */
+/* NOTEPAD TARZI SIKI SATIR ARALIĞI (FAZLA DİKEY BOŞLUK SIFIRLANDI) */
 #ed {
   flex: 1;
   overflow: auto;
   padding: 12px 16px;
-  line-height: 1.08;
+  line-height: 1.05;
   background: var(--inp);
   font-size: var(--ed-size);
   white-space: pre-wrap;
   outline: none;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
+  transition: font-size 0.25s var(--ease);
 }
 #ed p, #ed div, #ed span, #ed font {
   margin: 0 !important;
   padding: 0;
-  line-height: 1.08;
+  line-height: 1.05;
 }
 #ed.align-cursor { cursor: crosshair; }
 
@@ -466,12 +473,12 @@ section#centerPane {
   border: 1px dashed #FF2A2A;
   border-radius: 2px;
   font-size: var(--ed-size);
-  line-height: 1.08;
+  line-height: 1.05;
   z-index: 8;
   white-space: pre;
 }
 
-/* SAĞ DOCK + AKICI ANİMASYON */
+/* SAĞ DOCK + KOŞULLU AKICI ANİMASYONLAR */
 #rightDock {
   width: var(--right-w);
   min-width: 210px;
@@ -484,27 +491,56 @@ section#centerPane {
   overflow: hidden;
   opacity: 1;
   transform: translateX(0);
-  transition: width 0.28s var(--ease), min-width 0.28s var(--ease), opacity 0.22s var(--ease), transform 0.28s var(--ease);
+  transition: width 0.3s var(--ease), min-width 0.3s var(--ease), opacity 0.24s var(--ease), transform 0.3s var(--ease);
 }
 #rightDock.all-hidden {
   width: 0 !important;
   min-width: 0 !important;
   opacity: 0;
-  transform: translateX(18px);
+  transform: translateX(22px);
   pointer-events: none;
 }
 
 .dockPane {
   display: flex;
   flex-direction: column;
-  min-height: 80px;
   overflow: hidden;
-  animation: panelOpen 0.24s var(--ease);
+  min-height: 0;
+  opacity: 1;
+  transition: flex-basis 0.32s var(--ease), height 0.32s var(--ease), opacity 0.26s var(--ease);
 }
-.dockPane.hidden { display: none !important; }
 
-#chordBox { height: var(--chord-h); flex-shrink: 0; }
-#tabBox { flex: 1; min-height: 100px; }
+/* İKİSİ BİRDEN AÇIKKEN BÖLÜNMÜŞ YÜKSEKLİK */
+#rightDock.both-open #chordBox {
+  flex: 0 0 var(--chord-h);
+}
+#rightDock.both-open #tabBox {
+  flex: 1 1 0%;
+}
+
+/* TEK PANEL AÇIKKEN TAM YÜKSEKLİK (ALT KISIM KESİK KALMAZ) */
+#rightDock.only-chords #chordBox {
+  flex: 1 1 100%;
+}
+#rightDock.only-chords #tabBox {
+  flex: 0 0 0%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#rightDock.only-tab #chordBox {
+  flex: 0 0 0%;
+  opacity: 0;
+  pointer-events: none;
+}
+#rightDock.only-tab #tabBox {
+  flex: 1 1 100%;
+}
+
+/* BİRİ AÇIKKEN DİĞERİ AÇILDIĞINDA FADE İLE GELİR */
+.dockPane.fade-in-pane {
+  animation: fadeOnly 0.32s var(--ease);
+}
 
 .dockHead {
   display: flex;
@@ -540,6 +576,7 @@ section#centerPane {
 }
 
 .chordCard {
+  position: relative;
   background: var(--sec);
   border: 1px solid var(--bd);
   border-radius: 7px;
@@ -550,7 +587,7 @@ section#centerPane {
   transition: transform 0.15s var(--ease), border-color 0.15s;
 }
 .chordCard:hover { border-color: var(--ac); transform: translateY(-2px); }
-.chordCard b { display: block; font-size: 12px; margin-bottom: 3px; }
+.chordCard b { display: block; font-size: 11px; margin-bottom: 3px; padding: 0 14px; }
 .chordCard img {
   width: 92px;
   height: 106px;
@@ -558,6 +595,38 @@ section#centerPane {
   border-radius: 4px;
   background: #fff;
   display: block;
+}
+
+.card-del-btn {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  font-size: 10px;
+  border-radius: 4px;
+  background: rgba(220, 38, 38, 0.85);
+  color: #fff;
+  border: none;
+  opacity: 0.78;
+}
+.card-del-btn:hover { opacity: 1; transform: scale(1.08); }
+
+.card-var-btn {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  font-size: 10px;
+  border-radius: 4px;
+  background: var(--inp);
+  color: var(--ac);
+  border: 1px solid var(--bd);
 }
 
 #tab {
@@ -569,6 +638,35 @@ section#centerPane {
   padding: 10px;
   font-size: 14px;
   line-height: 1.15;
+}
+
+/* ŞIK AKOR BÜYÜTME (ZOOM) KARTI */
+.zoom-modal-body {
+  padding: 20px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--bg);
+}
+.zoom-frame {
+  background: #ffffff;
+  padding: 12px;
+  border-radius: 12px;
+  border: 2px solid var(--ac);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+}
+.zoom-frame img {
+  width: min(260px, 72vw);
+  height: auto;
+  max-height: 54vh;
+  object-fit: contain;
+  display: block;
 }
 
 /* AKOR KÜTÜPHANESİ MODAL IZGARASI */
@@ -626,13 +724,47 @@ section#centerPane {
 
 .tag { border-width: 2px; }
 
-/* Sahne Modu */
-body.stage .hide,
-body.stage aside,
-body.stage #rightDock,
-body.stage .resizer-v { display: none !important; }
-body.stage #stageBanner { display: block !important; font-size: 14px; }
-body.stage #ed { font-size: max(24px, var(--ed-size)); }
+/* SAHNE MODU (ANİMASYONLU GEÇİŞ) */
+body.stage .hide {
+  opacity: 0 !important;
+  max-height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+}
+body.stage #top .hide {
+  display: none !important;
+}
+body.stage aside#side {
+  width: 0 !important;
+  min-width: 0 !important;
+  opacity: 0 !important;
+  transform: translateX(-20px);
+  pointer-events: none;
+}
+body.stage #rightDock {
+  width: 0 !important;
+  min-width: 0 !important;
+  opacity: 0 !important;
+  transform: translateX(20px);
+  pointer-events: none;
+}
+body.stage .resizer-v {
+  width: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none;
+}
+body.stage #stageBanner {
+  display: block !important;
+  opacity: 1 !important;
+  max-height: 80px !important;
+  font-size: 14px;
+}
+body.stage #ed {
+  font-size: max(24px, var(--ed-size));
+}
 
 /* Toast */
 #toast {
@@ -663,7 +795,7 @@ dialog {
   width: min(920px, 95vw);
   max-height: 90vh;
   padding: 0;
-  overflow: auto;
+  overflow: hidden;
   animation: popIn 0.22s var(--ease);
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
@@ -732,7 +864,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
    3 FARKLI CİHAZ GÖRÜNÜMÜ (TELEFON / TABLET / PC)
    ========================================================= */
 
-/* 1. TELEFON GÖRÜNÜMÜ: ULTRA KOMPAKT, ÇEKMECE LİSTE, ALT PANEL BUTONLA AÇILIR */
+/* 1. TELEFON GÖRÜNÜMÜ */
 body.view-phone #top {
   justify-content: flex-start;
   padding: 4px 6px;
@@ -772,17 +904,20 @@ body.view-phone #rightDock {
   height: 30vh;
   border-top: 2px solid var(--bd);
   flex-direction: row;
+  transition: height 0.28s var(--ease), opacity 0.24s var(--ease);
 }
 body.view-phone #rightDock.all-hidden {
   height: 0 !important;
   border-top: none;
 }
-body.view-phone #chordBox { flex: 1; height: 100% !important; border-right: 1px solid var(--bd); }
-body.view-phone #tabBox { flex: 1; height: 100% !important; }
+body.view-phone #rightDock.both-open #chordBox { flex: 1; height: 100%; border-right: 1px solid var(--bd); }
+body.view-phone #rightDock.both-open #tabBox { flex: 1; height: 100%; }
+body.view-phone #rightDock.only-chords #chordBox { flex: 1 1 100%; height: 100%; }
+body.view-phone #rightDock.only-tab #tabBox { flex: 1 1 100%; height: 100%; }
 body.view-phone .nb-wrap { flex-direction: column; }
 body.view-phone .nb-side { width: 100%; max-height: 140px; border-right: none; border-bottom: 1px solid var(--bd); }
 
-/* 2. TABLET GÖRÜNÜMÜ: DENGELİ 2 SÜTUNLU KOMPAKT STÜDYO */
+/* 2. TABLET GÖRÜNÜMÜ */
 body.view-tablet #top {
   justify-content: safe center;
 }
@@ -795,7 +930,7 @@ body.view-tablet #rightDock {
   min-width: 200px;
 }
 
-/* 3. PC GÖRÜNÜMÜ: 3 SÜTUNLU TAM MASAÜSTÜ STÜDYO */
+/* 3. PC GÖRÜNÜMÜ */
 body.view-pc main#workspace { flex-direction: row; }
 body.view-pc aside#side {
   position: static;
