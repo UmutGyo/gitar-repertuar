@@ -83,6 +83,7 @@ function applyViewMode(mode = viewPref) {
   const active = resolveViewMode();
   document.body.classList.remove("view-phone", "view-tablet", "view-pc");
   document.body.classList.add("view-" + active);
+  closeSideDrawer();
 
   const labels = { auto: "👁️ Görünüm", phone: "📱 Telefon", tablet: "📟 Tablet", pc: "🖥️ PC" };
   $("bViewMenu").textContent = labels[mode] || "👁️ Görünüm";
@@ -93,15 +94,19 @@ function applyViewMode(mode = viewPref) {
   if (active === "phone") {
     $("chordBox").classList.add("hidden");
     $("tabBox").classList.add("hidden");
-    syncRightDockVisibility();
+  } else {
+    $("side").classList.remove("closed");
+    $("chordBox").classList.remove("hidden");
+    $("tabBox").classList.remove("hidden");
   }
+  syncRightDockVisibility();
 }
 
 window.addEventListener("resize", () => {
   if (viewPref === "auto") applyViewMode("auto");
 });
 
-// --- AÇILIR MENÜLER (GÖRÜNÜM & DAHA FAZLA) ---
+// --- AÇILIR MENÜLER (#top DIŞINDA SABİT KONUMLU — HER CİHAZDA ÇALIŞIR) ---
 function closeAllDropdowns() {
   document.querySelectorAll(".dropdown-panel").forEach(p => p.classList.remove("open"));
 }
@@ -111,24 +116,31 @@ function toggleDropdown(btnEl, menuEl) {
   closeAllDropdowns();
   if (!wasOpen) {
     const r = btnEl.getBoundingClientRect();
-    menuEl.style.top = (r.bottom + 6) + "px";
-    menuEl.style.right = Math.max(8, window.innerWidth - r.right) + "px";
+    menuEl.style.top = Math.min(window.innerHeight - 120, r.bottom + 6) + "px";
+    const rightPos = Math.max(8, Math.min(window.innerWidth - 255, window.innerWidth - r.right));
+    menuEl.style.right = rightPos + "px";
     menuEl.classList.add("open");
   }
 }
 
-$("bViewMenu").onclick = e => { e.stopPropagation(); toggleDropdown($("bViewMenu"), $("viewMenu")); };
-$("bMoreMenu").onclick = e => { e.stopPropagation(); toggleDropdown($("bMoreMenu"), $("moreMenu")); };
-$("moreMenu").onclick = e => e.stopPropagation();
-document.addEventListener("click", closeAllDropdowns);
-
-$("viewMenu").onclick = e => {
-  const v = e.target.dataset.view;
-  if (!v) return;
-  applyViewMode(v);
+$("bViewMenu").addEventListener("click", e => {
+  e.stopPropagation();
+  toggleDropdown($("bViewMenu"), $("viewMenu"));
+});
+$("bMoreMenu").addEventListener("click", e => {
+  e.stopPropagation();
+  toggleDropdown($("bMoreMenu"), $("moreMenu"));
+});
+$("viewMenu").addEventListener("click", e => {
+  e.stopPropagation();
+  const btn = e.target.closest("button[data-view]");
+  if (!btn) return;
+  applyViewMode(btn.dataset.view);
   closeAllDropdowns();
-  showToast(`Görünüm: ${e.target.textContent.trim()}`);
-};
+  showToast(`Görünüm: ${btn.textContent.trim()}`);
+});
+$("moreMenu").addEventListener("click", e => e.stopPropagation());
+document.addEventListener("click", closeAllDropdowns);
 
 // --- TUTUP SÜRÜKLEYEREK PANEL BOYUTLANDIRMA ---
 function initResizers() {
@@ -175,25 +187,11 @@ function initResizers() {
 }
 initResizers();
 
-// --- PC'DEN YÜKLENEN .PNG AKOR KÜTÜPHANESİ + YEDEK SVG ÇİZİM ---
+// --- YALNIZCA SENİN YÜKLEDİĞİN .PNG AKOR KÜTÜPHANESİ (HAZIR AKORLAR KALDIRILDI) ---
 let pngChordLib = JSON.parse(localStorage.pngChordLib || "null") || {};
 
-const CHORD_SHAPES = {
-  "C":   [-1, 3, 2, 0, 1, 0], "Cm":  [-1, 3, 5, 5, 4, 3], "C7":  [-1, 3, 2, 3, 1, 0], "Cmaj7": [-1, 3, 2, 0, 0, 0],
-  "C#":  [-1, 4, 6, 6, 6, 4], "C#m": [-1, 4, 6, 6, 5, 4], "C#7": [-1, 4, 6, 4, 6, 4],
-  "D":   [-1, -1, 0, 2, 3, 2], "Dm":  [-1, -1, 0, 2, 3, 1], "D7":  [-1, -1, 0, 2, 1, 2], "Dm7": [-1, -1, 0, 2, 1, 1], "Dmaj7": [-1, -1, 0, 2, 2, 2],
-  "D#":  [-1, 6, 8, 8, 8, 6], "D#m": [-1, 6, 8, 8, 7, 6], "Eb":  [-1, 6, 8, 8, 8, 6], "Ebm": [-1, 6, 8, 8, 7, 6],
-  "E":   [0, 2, 2, 1, 0, 0], "Em":  [0, 2, 2, 0, 0, 0], "E7":  [0, 2, 0, 1, 0, 0], "Em7": [0, 2, 2, 0, 3, 0],
-  "F":   [1, 3, 3, 2, 1, 1], "Fm":  [1, 3, 3, 1, 1, 1], "F7":  [1, 3, 1, 2, 1, 1], "Fmaj7": [-1, -1, 3, 2, 1, 0],
-  "F#":  [2, 4, 4, 3, 2, 2], "F#m": [2, 4, 4, 2, 2, 2], "F#7": [2, 4, 2, 3, 2, 2], "F#m7": [2, 4, 2, 2, 2, 2],
-  "G":   [3, 2, 0, 0, 0, 3], "Gm":  [3, 5, 5, 3, 3, 3], "G7":  [3, 2, 0, 0, 0, 1], "Gmaj7": [3, 2, 0, 0, 0, 2],
-  "G#":  [4, 6, 6, 5, 4, 4], "G#m": [4, 6, 6, 4, 4, 4], "Ab":  [4, 6, 6, 5, 4, 4], "Abm": [4, 6, 6, 4, 4, 4],
-  "A":   [-1, 0, 2, 2, 2, 0], "Am":  [-1, 0, 2, 2, 1, 0], "A7":  [-1, 0, 2, 0, 2, 0], "Am7": [-1, 0, 2, 0, 1, 0], "Amaj7": [-1, 0, 2, 1, 2, 0],
-  "A#":  [-1, 1, 3, 3, 3, 1], "A#m": [-1, 1, 3, 3, 2, 1], "Bb":  [-1, 1, 3, 3, 3, 1], "Bbm": [-1, 1, 3, 3, 2, 1], "Bb7": [-1, 1, 3, 1, 3, 1],
-  "B":   [-1, 2, 4, 4, 4, 2], "Bm":  [-1, 2, 4, 4, 3, 2], "B7":  [-1, 2, 1, 2, 0, 2], "Bm7": [-1, 2, 4, 2, 3, 2]
-};
-
 function findPngForChord(name) {
+  if (!name) return null;
   if (pngChordLib[name]) return pngChordLib[name];
   const low = name.toLowerCase();
   const hit = Object.keys(pngChordLib).find(k => k.toLowerCase() === low);
@@ -203,41 +201,9 @@ function findPngForChord(name) {
 function renderChordVisual(name) {
   const png = findPngForChord(name);
   if (png) return `<img src="${png}" alt="${esc(name)}">`;
-
-  const clean = name.split("/")[0].trim();
-  const frets = CHORD_SHAPES[clean];
-  if (!frets) return `<div style="padding:18px 6px;opacity:.6;font-size:11px">PNG / Diyagram<br>yüklü değil</div>`;
-  const played = frets.filter(f => f > 0);
-  const minF = played.length ? Math.min(...played) : 1;
-  const maxF = played.length ? Math.max(...played) : 4;
-  const base = maxF > 4 ? minF : 1;
-
-  let svg = `<svg width="88" height="102" viewBox="0 0 92 106">`;
-  if (base > 1) svg += `<text x="4" y="34" fill="currentColor" font-size="10" font-weight="bold">${base}fr</text>`;
-  else svg += `<line x1="18" y1="20" x2="78" y2="20" stroke="currentColor" stroke-width="3"/>`;
-
-  for (let i = 0; i < 6; i++) {
-    const x = 18 + i * 12;
-    svg += `<line x1="${x}" y1="20" x2="${x}" y2="92" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.2"/>`;
-    const f = frets[i];
-    if (f < 0) svg += `<text x="${x - 3}" y="14" fill="#ef4444" font-size="11" font-weight="bold">×</text>`;
-    else if (f === 0) svg += `<circle cx="${x}" cy="11" r="3.2" fill="none" stroke="currentColor" stroke-width="1.4"/>`;
-    else {
-      const rel = f - base + 1;
-      if (rel >= 1 && rel <= 4) {
-        const y = 20 + (rel - 0.5) * 18;
-        svg += `<circle cx="${x}" cy="${y}" r="5.2" fill="var(--ac)"/>`;
-      }
-    }
-  }
-  for (let r = 1; r <= 4; r++) {
-    const y = 20 + r * 18;
-    svg += `<line x1="18" y1="${y}" x2="78" y2="${y}" stroke="currentColor" stroke-opacity="0.4" stroke-width="1"/>`;
-  }
-  return svg + `</svg>`;
+  return `<div style="padding:18px 6px;opacity:.6;font-size:11px">PNG görseli<br>yüklü değil</div>`;
 }
 
-// PNG Dosyasını Optimize Edip DataURL Olarak Okuma
 function fileToOptimizedDataUrl(file) {
   return new Promise(resolve => {
     const reader = new FileReader();
@@ -294,32 +260,33 @@ $("pngFiles").onchange = async e => {
 function openChordLibraryModal() {
   const dlg = $("dlg");
   dlg.dataset.mode = "lib";
-  const allNames = [...new Set([...Object.keys(pngChordLib), ...Object.keys(CHORD_SHAPES)])].sort();
+  const allNames = Object.keys(pngChordLib).sort();
 
   const renderLibGrid = (filter = "") => {
     const q = filter.toLowerCase();
     const list = allNames.filter(n => n.toLowerCase().includes(q));
-    $("libGridBox").innerHTML = list.map(n => {
-      const hasPng = Boolean(findPngForChord(n));
-      return `<div class="lib-item">
-        <b>${esc(n)} ${hasPng ? "🖼️" : ""}</b>
-        ${renderChordVisual(n)}
-        <div style="display:flex;gap:4px;justify-content:center;width:100%">
-          <button class="mini-btn on" data-addsong="${esc(n)}" title="Açık Şarkıya Ekle">+ Şarkıya</button>
-          ${hasPng ? `<button class="mini-btn danger" data-delpng="${esc(n)}" title="PNG Sil">🗑</button>` : ""}
-        </div>
-      </div>`;
-    }).join("") || `<div class="empty">Eşleşen akor bulunamadı.</div>`;
+    if (!allNames.length) {
+      $("libGridBox").innerHTML = `<div class="empty" style="grid-column:1/-1">Henüz yüklü PNG akor yok.<br>Yukarıdaki <b>📁 PC'den .PNG Akorları Yükle</b> butonuna tıklayıp kendi akor görsellerini seçebilirsin.</div>`;
+      return;
+    }
+    $("libGridBox").innerHTML = list.map(n => `<div class="lib-item">
+      <b>${esc(n)}</b>
+      ${renderChordVisual(n)}
+      <div style="display:flex;gap:4px;justify-content:center;width:100%">
+        <button class="mini-btn on" data-addsong="${esc(n)}" title="Açık Şarkıya Ekle">+ Şarkıya</button>
+        <button class="mini-btn danger" data-delpng="${esc(n)}" title="PNG Sil">🗑</button>
+      </div>
+    </div>`).join("") || `<div class="empty" style="grid-column:1/-1">Eşleşen akor bulunamadı.</div>`;
   };
 
   dlg.innerHTML = `
     <div class="dh">
-      <span>🎸 Akor Kütüphanesi (${Object.keys(pngChordLib).length} Yüklü PNG)</span>
+      <span>🎸 Akor Kütüphanesi (${allNames.length} Yüklü PNG)</span>
       <button onclick="this.closest('dialog').close()">✕</button>
     </div>
     <div class="bar">
       <button id="libUploadPng" class="on">📁 PC'den .PNG Akorları Yükle (Toplu)</button>
-      <input id="libSearch" placeholder="🔍 Akor ara (Am, F#m, G7...)" style="width:200px">
+      <input id="libSearch" placeholder="🔍 Kütüphanede ara..." style="width:200px">
     </div>
     <div id="libGridBox" class="lib-grid"></div>`;
 
@@ -343,7 +310,7 @@ function openChordLibraryModal() {
       delete pngChordLib[delName];
       try { localStorage.pngChordLib = JSON.stringify(pngChordLib); } catch {}
       if (auth.currentUser) await deleteDoc(doc(db, "chord_pngs", encodeURIComponent(delName))).catch(() => {});
-      renderLibGrid($("libSearch").value);
+      openChordLibraryModal();
       renderChordDiagrams();
       showToast(`"${delName}" silindi`);
     }
@@ -579,7 +546,7 @@ function queueSave() {
 }
 function upd(f, v) { if (!cur) return; songs[cur][f] = v; queueSave(); }
 
-// --- SOL LİSTE + SÜRÜKLE-BIRAK SIRALAMA ---
+// --- SOL LİSTE (ŞARKI İSMİ ALTINDA HİZALI RENKLİ NOKTALAR + PERDE & RİTİM) ---
 const sorted = () => Object.entries(songs).sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0));
 let dragSrcId = null;
 
@@ -600,10 +567,11 @@ function renderList() {
       .filter(([tn]) => (s.tags || []).includes(tn))
       .map(([tn, col]) => `<span class="song-dot" title="${tn}" style="background:${col}"></span>`)
       .join("");
+    const dotsHtml = dots ? `<span class="song-dots">${dots}</span>` : "";
     return `<div class="song ${id === cur ? "sel" : ""}" data-id="${id}" draggable="${!isFiltered}">
-      <div style="min-width:0">
-        <div class="song-title">${idx + 1}. ${esc(s.name)}<span class="song-dots">${dots}</span></div>
-        <small>${esc(s.kapo || "Yok")} · ${esc(s.ritim || "4/4")}</small>
+      <div style="min-width:0;flex:1">
+        <div class="song-title">${idx + 1}. ${esc(s.name)}</div>
+        <div class="song-meta">${dotsHtml}<span>${esc(s.kapo || "Yok")} · ${esc(s.ritim || "4/4")}</span></div>
       </div>
       <div class="song-acts">
         <span class="x" data-r="${id}" title="Yeniden Adlandır">✎</span>
@@ -723,7 +691,6 @@ $("tagf").onclick = e => {
 function normalizeNotepadHtml(raw) {
   if (!raw) return "";
   if (!/<(span|p|br|div|font)\b/i.test(raw)) return esc(raw);
-  // Masaüstü Qt HTML'inden gelen fazla dikey paragraf boşluklarını temizle
   return raw
     .replace(/<p[^>]*>\s*(<br\s*\/?>)?\s*<\/p>/gi, "<br>")
     .replace(/<p[^>]*>/gi, "<div>")
@@ -821,13 +788,36 @@ $("tags").onclick = e => {
   renderList();
 };
 
-// --- .PY MANTIGIYLA KIRMIZI AKOR ALGILAMA & PNG DİYAGRAM PANELİ ---
+// --- GELİŞMİŞ KIRMIZI AKOR ALGILAMA & PNG SENKRONİZASYONU ---
+function parseHexOrRgbColor(str) {
+  if (!str) return null;
+  const s = str.trim().toLowerCase();
+  if (s === "red") return [255, 0, 0];
+  if (s.startsWith("#")) {
+    const h = s.slice(1);
+    if (h.length === 3) return [parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16)];
+    if (h.length >= 6) return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  const m = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  if (m) return [+m[1], +m[2], +m[3]];
+  return null;
+}
+
 const isRedEl = el => {
-  if (!el || el === ed) return false;
-  const m = getComputedStyle(el).color.match(/\d+/g);
-  if (!m) return false;
-  const [r, g, b] = m.map(Number);
-  return r >= 130 && r > g * 1.5 && r > b * 1.5;
+  let curr = el;
+  while (curr && curr !== ed) {
+    if (curr.nodeType === 1) {
+      const rgb = parseHexOrRgbColor(curr.style?.color)
+        || parseHexOrRgbColor(curr.getAttribute?.("color"))
+        || parseHexOrRgbColor(getComputedStyle(curr).color);
+      if (rgb) {
+        const [r, g, b] = rgb;
+        if (r >= 130 && r > g * 1.45 && r > b * 1.45) return true;
+      }
+    }
+    curr = curr.parentElement;
+  }
+  return false;
 };
 
 function extractRedChords() {
@@ -847,21 +837,25 @@ function extractRedChords() {
   return [...found];
 }
 
-function renderChordDiagrams() {
+function renderChordDiagrams(manualNotify = false) {
   if (!cur) {
-    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px;text-align:center">Şarkı seçildiğinde akor görselleri burada görünür.</div>`;
+    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px;text-align:center">Şarkı seçildiğinde kırmızı akorlar taranıp burada gösterilir.</div>`;
     return;
   }
   const chords = extractRedChords();
   if (!chords.length) {
-    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px;text-align:center">Şarkı içindeki kırmızı akorlar otomatik tespit edilip burada gösterilir.</div>`;
+    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px;text-align:center">Şarkıda kırmızı renkli akor bulunamadı.</div>`;
+    if (manualNotify) showToast("Şarkıda kırmızı akor bulunamadı");
     return;
   }
   $("chordGrid").innerHTML = chords.map(c =>
     `<div class="chordCard" data-ch="${esc(c)}" title="Büyütmek için tıkla"><b>${esc(c)}</b>${renderChordVisual(c)}</div>`
   ).join("");
+  if (manualNotify) showToast(`${chords.length} kırmızı akor PNG kütüphanesiyle senkronize edildi`);
 }
 renderChordDiagrams();
+
+$("bSyncChords").onclick = () => renderChordDiagrams(true);
 
 $("bAddCustomChord").onclick = () => {
   if (!cur) return;
@@ -1028,7 +1022,7 @@ ed.addEventListener("pointermove", e => {
 
 ed.addEventListener("click", e => {
   if (!alignMode || !cur) return;
-  const targetSpan = e.target.closest("span");
+  const targetSpan = e.target.closest("span, font");
   if (!alignSel) {
     if (targetSpan && isRedEl(targetSpan)) {
       alignSel = { el: targetSpan, text: targetSpan.textContent.trim() };
@@ -1053,7 +1047,6 @@ ed.addEventListener("click", e => {
 
   const chordText = alignSel.text;
   const oldEl = alignSel.el;
-  // Eski akorun kapladığı genişliği boşlukla doldur ki satırdaki diğer akorlar kaymasın
   const placeholder = document.createTextNode(" ".repeat(chordText.length));
   oldEl.parentNode.replaceChild(placeholder, oldEl);
   clearAlignSel();

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 
@@ -20,7 +20,7 @@
 </div>
 
 <div id="app">
-  <!-- ÜST ARAÇ ÇUBUĞU (BUTONLA GİZLENİP AÇILABİLİR) -->
+  <!-- ÜST ARAÇ ÇUBUĞU -->
   <header class="bar glass-bar" id="top">
     <button id="bList" title="Repertuar Listesi Aç/Kapa">☰ Liste</button>
     <button id="bScroll" title="Otomatik Kaydır (Space)">⬇️ Kaydır</button>
@@ -41,45 +41,8 @@
     <button id="bChordLib" class="hide" title="PC'deki .png Akor Kütüphanesi">🎸 Kütüphane</button>
     <button id="bStage" title="Sahne Modu (5)">🖥️ Sahne</button>
     <button id="bKey" class="hide" title="Klavye Kısayol Modu (Ctrl+K)">⌨️ Kısayol</button>
-
-    <!-- CİHAZ / GÖRÜNÜM SEÇİCİ -->
-    <div class="dropdown-wrap">
-      <button id="bViewMenu" title="Cihaz Görünümü Seç (Telefon / Tablet / PC)">👁️ Görünüm</button>
-      <div id="viewMenu" class="dropdown-panel">
-        <button data-view="auto">🔄 Otomatik Algıla</button>
-        <button data-view="phone">📱 Telefon Görünümü</button>
-        <button data-view="tablet">📟 Tablet Görünümü</button>
-        <button data-view="pc">🖥️ PC Görünümü</button>
-      </div>
-    </div>
-
-    <!-- DAHA FAZLA MENÜSÜ (KISAYOLDAN SONRAKİLER + PUNTO BÜYÜTME) -->
-    <div class="dropdown-wrap">
-      <button id="bMoreMenu" title="Punto, Tema, Defter, PDF ve Yedek Araçları">⋯ Daha Fazla</button>
-      <div id="moreMenu" class="dropdown-panel">
-        <div class="menu-row">
-          <span>Punto:</span>
-          <div class="pill-group">
-            <button id="zOut" title="Yazıyı Küçült">A−</button>
-            <span id="zVal" title="Yazı Boyutu">16px</span>
-            <button id="zIn" title="Yazıyı Büyüt">A+</button>
-          </div>
-        </div>
-        <button id="bToggleInfoBar">🎛️ Şarkı Bilgi Çubuğu Aç/Kapa</button>
-        <button id="bFind">🔍 Bul / Değiştir / Boya</button>
-        <button id="bNb">📒 Çalışma Defteri</button>
-        <button id="bPdf">📄 Sadece Sözleri PDF Yap</button>
-        <div class="menu-row">
-          <span>Tema:</span>
-          <select id="theme" title="Tema Seç" style="flex:1"></select>
-        </div>
-        <button id="bImp">📥 JSON İçe Aktar</button>
-        <button id="bBak">💾 Yedek İndir</button>
-        <button id="bMerge">🔄 .py JSON Birleştir</button>
-        <button id="bOut" class="danger">🚪 Çıkış Yap</button>
-      </div>
-    </div>
-
+    <button id="bViewMenu" title="Cihaz Görünümü Seç (Telefon / Tablet / PC)">👁️ Görünüm</button>
+    <button id="bMoreMenu" title="Punto, Tema, Defter, PDF ve Yedek Araçları">⋯ Daha Fazla</button>
     <button id="bHideTop" class="mini-btn" title="Üst Çubuğu Gizle">▲</button>
 
     <input id="file" type="file" accept=".json" hidden>
@@ -149,8 +112,9 @@
         <div class="dockHead">
           <span>🎹 Akorlar Paneli</span>
           <div class="dockHeadBtns">
+            <button id="bSyncChords" class="mini-btn" title="Şarkıdaki kırmızı akorları PNG kütüphanesiyle senkronize et">🔄 Senkronize</button>
             <button id="bOpenLibInline" class="mini-btn" title="Akor Kütüphanesi">🎸 Kütüphane</button>
-            <button id="bAddCustomChord" class="mini-btn" title="Şarkıya Akor Ekle">+ Akor</button>
+            <button id="bAddCustomChord" class="mini-btn" title="Şarkıya Manuel Akor Ekle">+ Akor</button>
             <button id="bHideChords" class="mini-btn" title="Paneli Gizle">✕</button>
           </div>
         </div>
@@ -173,9 +137,40 @@
   </main>
 </div>
 
+<!-- AÇILIR MENÜLER (#top DIŞINDA, TÜM CİHAZLARDA KESİLMEDEN ÇALIŞIR) -->
+<div id="viewMenu" class="dropdown-panel">
+  <button data-view="auto">🔄 Otomatik Algıla</button>
+  <button data-view="phone">📱 Telefon Görünümü</button>
+  <button data-view="tablet">📟 Tablet Görünümü</button>
+  <button data-view="pc">🖥️ PC Görünümü</button>
+</div>
+
+<div id="moreMenu" class="dropdown-panel">
+  <div class="menu-row">
+    <span>Punto:</span>
+    <div class="pill-group">
+      <button id="zOut" title="Yazıyı Küçült">A−</button>
+      <span id="zVal" title="Yazı Boyutu">16px</span>
+      <button id="zIn" title="Yazıyı Büyüt">A+</button>
+    </div>
+  </div>
+  <button id="bToggleInfoBar">🎛️ Şarkı Bilgi Çubuğu Aç/Kapa</button>
+  <button id="bFind">🔍 Bul / Değiştir / Boya</button>
+  <button id="bNb">📒 Çalışma Defteri</button>
+  <button id="bPdf">📄 Sadece Sözleri PDF Yap</button>
+  <div class="menu-row">
+    <span>Tema:</span>
+    <select id="theme" title="Tema Seç" style="flex:1"></select>
+  </div>
+  <button id="bImp">📥 JSON İçe Aktar</button>
+  <button id="bBak">💾 Yedek İndir</button>
+  <button id="bMerge">🔄 .py JSON Birleştir</button>
+  <button id="bOut" class="danger">🚪 Çıkış Yap</button>
+</div>
+
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>
