@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 
@@ -41,6 +41,7 @@
     <button id="bTabPanel" class="hide on" title="Tab Paneli Aç/Kapa">🎼 Tab</button>
     <button id="bChordLib" class="hide" title="PC'deki .png Akor Kütüphanesi">🎸 Kütüphane</button>
     <button id="bStage" title="Sahne Modu (5)">🖥️ Sahne</button>
+    <button id="bBugs" class="hide" title="Hata Bildir &amp; Açık Hatalar Listesi">🐞 Hata Bildir</button>
     <button id="bKey" class="hide" title="Klavye Kısayol Modu (Ctrl+K)">⌨️ Kısayol</button>
     <button id="bViewMenu" title="Cihaz Görünümü Seç (Telefon / Tablet / PC)">👁️ Görünüm</button>
     <button id="bMoreMenu" title="Punto, Tema, Defter, PDF ve Yedek Araçları">⋯ Daha Fazla</button>
@@ -127,11 +128,14 @@
         <div class="dockHead">
           <span>🎼 Tab Paneli</span>
           <div class="dockHeadBtns">
-            <button id="bTabTpl" class="mini-btn">+ Tab Şablonu</button>
+            <button id="tabZOut" class="mini-btn" title="Tab Yazısını Küçült">A−</button>
+            <span id="tabZVal" style="font-size:11px;padding:0 3px">14px</span>
+            <button id="tabZIn" class="mini-btn" title="Tab Yazısını Büyüt">A+</button>
+            <button id="bTabTpl" class="mini-btn">+ Şablon</button>
             <button id="bHideTab" class="mini-btn" title="Paneli Gizle">✕</button>
           </div>
         </div>
-        <textarea id="tab" placeholder="Tablature alanı..."></textarea>
+        <textarea id="tab" placeholder="Tablature alanı... (Ctrl+Tekerlek veya iki parmakla yakınlaştırıp uzaklaştırabilirsiniz)"></textarea>
       </div>
     </div>
   </main>
@@ -147,7 +151,7 @@
 
 <div id="moreMenu" class="dropdown-panel">
   <div class="menu-row">
-    <span>Punto:</span>
+    <span>Söz Punto:</span>
     <div class="pill-group">
       <button id="zOut" title="Yazıyı Küçült">A−</button>
       <span id="zVal" title="Yazı Boyutu">16px</span>
@@ -170,6 +174,6 @@
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>

@@ -143,7 +143,7 @@ $("viewMenu").addEventListener("click", e => {
 $("moreMenu").addEventListener("click", e => e.stopPropagation());
 document.addEventListener("click", closeAllDropdowns);
 
-// --- TUTUP SÜRÜKLEYEREK PANEL BOYUTLANDIRMA (PC & TABLET) ---
+// --- TUTUP SÜRÜKLEYEREK PANEL BOYUTLANDIRMA ---
 function initResizers() {
   const r = document.documentElement.style;
   if (localStorage.leftW) r.setProperty("--left-w", localStorage.leftW + "px");
@@ -371,6 +371,94 @@ function openChordLibraryModal() {
 }
 $("bChordLib").onclick = openChordLibraryModal;
 
+// --- HATA BİLDİRİM SİSTEMİ (SİLİNENE KADAR GÖRÜNÜR KALIR) ---
+let bugList = {};
+let unsubBugs = null;
+
+function updateBugButtonBadge() {
+  const count = Object.keys(bugList).length;
+  const btn = $("bBugs");
+  if (!btn) return;
+  btn.textContent = count > 0 ? `🐞 Hatalar (${count})` : "🐞 Hata Bildir";
+  btn.style.borderColor = count > 0 ? "#f59e0b" : "";
+  btn.style.color = count > 0 ? "#fbbf24" : "";
+}
+
+function renderBugModalList() {
+  const box = $("bugListContainer");
+  if (!box) return;
+  const items = Object.entries(bugList).sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
+  if (!items.length) {
+    box.innerHTML = `<div class="empty">Şu an kayıtlı açık hata bulunmuyor. 🎉</div>`;
+    return;
+  }
+  box.innerHTML = items.map(([id, b]) => `<div class="bug-card">
+    <div style="flex:1;min-width:0">
+      <div class="bug-meta">👤 ${esc(b.author || "Üye")} • 🕒 ${esc(b.dateStr || "")}${b.songName ? ` • 🎵 ${esc(b.songName)}` : ""}</div>
+      <div class="bug-text">${esc(b.text)}</div>
+    </div>
+    <button class="mini-btn danger" data-delbug="${esc(id)}" title="Hata çözüldü, listeden sil">🗑️ Sil</button>
+  </div>`).join("");
+}
+
+$("bBugs").onclick = () => {
+  const dlg = $("dlg");
+  dlg.dataset.mode = "bugs";
+  dlg.innerHTML = `
+    <div class="dh">
+      <span>🐞 Hata Bildirimi &amp; Açık Hatalar (${Object.keys(bugList).length})</span>
+      <button onclick="this.closest('dialog').close()">✕</button>
+    </div>
+    <div style="padding:12px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--bd)">
+      <textarea id="bugInp" rows="3" placeholder="Karşılaştığınız hatayı detaylı yazın (Örn: Telefonda X şarkısında Y butonu çalışmıyor)..."></textarea>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span style="font-size:11px;opacity:.7">${cur ? `Aktif Şarkı: ${esc(songs[cur]?.name || "")}` : "Genel Uygulama Hatası"}</span>
+        <button id="bugSubmit" class="on">➕ Hatayı Kaydet</button>
+      </div>
+    </div>
+    <div id="bugListContainer" class="bug-list"></div>`;
+
+  renderBugModalList();
+  dlg.showModal();
+
+  $("bugSubmit").onclick = async () => {
+    const txt = $("bugInp").value.trim();
+    if (!txt) return showToast("Lütfen hata açıklaması yazın");
+    const id = crypto.randomUUID();
+    const author = (auth.currentUser?.email || "Üye").split("@")[0];
+    const dateStr = new Date().toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
+    const entry = {
+      text: txt,
+      author,
+      dateStr,
+      songName: cur ? (songs[cur]?.name || "") : "",
+      createdAt: Date.now()
+    };
+    bugList[id] = entry;
+    updateBugButtonBadge();
+    renderBugModalList();
+    $("bugInp").value = "";
+    if (auth.currentUser) {
+      await setDoc(doc(db, "bugs", id), entry).catch(e => alert("Hata kaydedilemedi: " + e.message));
+    }
+    showToast("Hata kaydedildi (silinene kadar listede kalacak)");
+  };
+
+  $("bugListContainer").onclick = async e => {
+    const delBtn = e.target.closest("[data-delbug]");
+    if (!delBtn) return;
+    const id = delBtn.dataset.delbug;
+    if (!confirm("Bu hata kaydı silinsin mi?")) return;
+    delete bugList[id];
+    updateBugButtonBadge();
+    renderBugModalList();
+    if (auth.currentUser) {
+      await deleteDoc(doc(db, "bugs", id)).catch(() => {});
+    }
+    showToast("Hata kaydı silindi");
+  };
+};
+
 // --- UYGULAMA DURUMU ---
 let songs = {};
 let cur = null;
@@ -396,6 +484,7 @@ let activeNbName = localStorage.nbActive || Object.keys(notebookRecords)[0] || "
 let listFont = JSON.parse(localStorage.listFont || "null") || { size: 14, bold: false, italic: false, color: "" };
 
 const ed = $("ed");
+const tabEl = $("tab");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const contrastFg = hex => {
   const c = hex.replace("#", "");
@@ -403,8 +492,9 @@ const contrastFg = hex => {
   return (r * 299 + g * 587 + b * 114) / 1000 > 165 ? "#111827" : "#FFFFFF";
 };
 
-// --- GERÇEK PT / PX FONT BOYUTU & PINCH-TO-ZOOM ---
+// --- SÖZLER & TAB PANELİ FONT BOYUTU VE YAKINLAŞTIRMA/UZAKLAŞTIRMA (PINCH & CTRL+WHEEL) ---
 let edSize = +localStorage.edSize || (innerWidth < 720 ? 14 : 16);
+let tabSize = +localStorage.tabSize || 14;
 
 function setEdSize(px) {
   edSize = Math.round(Math.max(8, Math.min(44, px)) * 10) / 10;
@@ -414,43 +504,57 @@ function setEdSize(px) {
   if ($("zVal")) $("zVal").textContent = Math.round(edSize) + "px";
   localStorage.edSize = edSize;
 }
+
+function setTabSize(px) {
+  tabSize = Math.round(Math.max(8, Math.min(38, px)) * 10) / 10;
+  document.documentElement.style.setProperty("--tab-size", tabSize + "px");
+  if (tabEl) tabEl.style.fontSize = tabSize + "px";
+  if ($("tabZVal")) $("tabZVal").textContent = Math.round(tabSize) + "px";
+  localStorage.tabSize = tabSize;
+}
+
 setEdSize(edSize);
+setTabSize(tabSize);
 
 $("zOut").onclick = () => setEdSize(edSize - 1);
 $("zIn").onclick = () => setEdSize(edSize + 1);
+$("tabZOut").onclick = () => setTabSize(tabSize - 1);
+$("tabZIn").onclick = () => setTabSize(tabSize + 1);
 
-ed.addEventListener("wheel", e => {
-  if (e.ctrlKey) {
-    e.preventDefault();
-    setEdSize(edSize + (e.deltaY < 0 ? 1 : -1));
-  }
-}, { passive: false });
+function attachZoomGestures(targetEl, getSize, applySize) {
+  if (!targetEl) return;
+  targetEl.addEventListener("wheel", e => {
+    if (e.ctrlKey) {
+      e.preventDefault();
+      applySize(getSize() + (e.deltaY < 0 ? 1 : -1));
+    }
+  }, { passive: false });
 
-let pinchStartDist = 0;
-let pinchStartSize = edSize;
-const getTouchDist = touches => Math.hypot(
-  touches[0].clientX - touches[1].clientX,
-  touches[0].clientY - touches[1].clientY
-);
+  let startDist = 0;
+  let startSz = getSize();
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 
-ed.addEventListener("touchstart", e => {
-  if (e.touches.length === 2) {
-    pinchStartDist = getTouchDist(e.touches);
-    pinchStartSize = edSize;
-  }
-}, { passive: true });
+  targetEl.addEventListener("touchstart", e => {
+    if (e.touches.length === 2) {
+      startDist = dist(e.touches);
+      startSz = getSize();
+    }
+  }, { passive: true });
 
-ed.addEventListener("touchmove", e => {
-  if (e.touches.length === 2 && pinchStartDist > 0) {
-    e.preventDefault();
-    const scale = getTouchDist(e.touches) / pinchStartDist;
-    setEdSize(pinchStartSize * scale);
-  }
-}, { passive: false });
+  targetEl.addEventListener("touchmove", e => {
+    if (e.touches.length === 2 && startDist > 0) {
+      e.preventDefault();
+      applySize(startSz * (dist(e.touches) / startDist));
+    }
+  }, { passive: false });
 
-ed.addEventListener("touchend", e => {
-  if (e.touches.length < 2) pinchStartDist = 0;
-});
+  targetEl.addEventListener("touchend", e => {
+    if (e.touches.length < 2) startDist = 0;
+  });
+}
+
+attachZoomGestures(ed, () => edSize, setEdSize);
+attachZoomGestures(tabEl, () => tabSize, setTabSize);
 
 // --- TÜM PENCERELER & BARLAR ---
 $("bHideTop").onclick = () => document.body.classList.add("top-hidden");
@@ -577,12 +681,11 @@ onAuthStateChanged(auth, async u => {
   if (unsubSongs) { unsubSongs(); unsubSongs = null; }
   if (unsubSettings) { unsubSettings(); unsubSettings = null; }
   if (unsubChords) { unsubChords(); unsubChords = null; }
+  if (unsubBugs) { unsubBugs(); unsubBugs = null; }
 
   if (u) {
-    // 1. Buluttaki tüm PNG akor görsellerini doğrudan çek
     await fetchCloudPngChords();
 
-    // 2. Canlı değişiklikleri dinle
     unsubChords = onSnapshot(collection(db, "chord_pngs"), snap => {
       snap.docChanges().forEach(c => {
         const d = c.doc.data();
@@ -593,6 +696,15 @@ onAuthStateChanged(auth, async u => {
       try { localStorage.pngChordLib = JSON.stringify(pngChordLib); } catch {}
       renderChordDiagrams();
     });
+
+    unsubBugs = onSnapshot(collection(db, "bugs"), snap => {
+      snap.docChanges().forEach(c => {
+        if (c.type === "removed") delete bugList[c.doc.id];
+        else bugList[c.doc.id] = c.doc.data();
+      });
+      updateBugButtonBadge();
+      if ($("dlg").open && $("dlg").dataset.mode === "bugs") renderBugModalList();
+    }, () => {});
 
     unsubSongs = onSnapshot(collection(db, "songs"), snap => {
       snap.docChanges().forEach(c => {
@@ -825,7 +937,7 @@ function show(keep, animate = false) {
   document.body.classList.toggle("has", !!s);
   ed.contentEditable = !!s && !document.body.classList.contains("stage") && !alignMode;
   $("title").textContent = s ? s.name.toUpperCase() : "REPERTUVAR SEÇİN";
-  if (!s) { ed.innerHTML = ""; $("tab").value = ""; $("chordGrid").innerHTML = ""; return; }
+  if (!s) { ed.innerHTML = ""; tabEl.value = ""; $("chordGrid").innerHTML = ""; return; }
 
   rhyOpts(s);
   updLineBtn();
@@ -844,7 +956,7 @@ function show(keep, animate = false) {
   const st = ed.scrollTop;
   ed.innerHTML = normalizeNotepadHtml(s.sozler || "");
   setEdSize(edSize);
-  $("tab").value = s.tab_not || "";
+  tabEl.value = s.tab_not || "";
   if (keep) ed.scrollTop = st;
   else { ed.scrollTop = 0; off = 0; }
   updateTransposeBtn();
@@ -861,11 +973,11 @@ ed.onpaste = e => {
   const txt = e.clipboardData.getData("text/plain").replace(/\t/g, "    ");
   document.execCommand("insertText", false, txt);
 };
-$("tab").oninput = e => upd("tab_not", e.target.value);
+tabEl.oninput = e => upd("tab_not", e.target.value);
 $("bTabTpl").onclick = () => {
   const tpl = "\n1 e|---||\n2 B|---||\n3 G|---||\n4 D|---||\n5 A|---||\n6 E|---||\n";
-  $("tab").value += tpl;
-  upd("tab_not", $("tab").value);
+  tabEl.value += tpl;
+  upd("tab_not", tabEl.value);
 };
 
 $("capo").onchange = e => { upd("kapo", e.target.value); updateBanner(); renderList(); };
@@ -1144,8 +1256,7 @@ $("tDn").onclick = () => transpose(-1);
 $("tUp").onclick = () => transpose(1);
 $("tRs").onclick = () => transpose(-off);
 
-// --- AKOR BOYA (PC'DE 'B' TUŞU + TELEFON/TABLET'TE '🎨 BOYA' BUTONU) ---
-let savedPaintRange = null;
+// --- AKOR BOYA ---
 let savedPaintWord = "";
 
 function captureEditorSelection() {
@@ -1155,7 +1266,6 @@ function captureEditorSelection() {
   if (!txt) return;
   const range = sel.getRangeAt(0);
   if (ed.contains(range.commonAncestorContainer)) {
-    savedPaintRange = range.cloneRange();
     savedPaintWord = txt;
   }
 }
@@ -1175,13 +1285,11 @@ $("bRedMode").onclick = () => {
     captureEditorSelection();
     showToast("Akoru seçip '🎨 Boya' butonuna veya 'B' tuşuna basın");
   } else {
-    savedPaintRange = null;
     savedPaintWord = "";
   }
 };
 
 $("bPaintNow").addEventListener("pointerdown", e => {
-  // Dokununca editör seçimi kaybolmadan önce yakala
   e.preventDefault();
   captureEditorSelection();
   colorAllSelectedRed();
@@ -1222,14 +1330,13 @@ function colorAllSelectedRed() {
     txtNode.parentNode.replaceChild(frag, txtNode);
   });
   if (sel) sel.removeAllRanges();
-  savedPaintRange = null;
   savedPaintWord = "";
   upd("sozler", ed.innerHTML);
   renderChordDiagrams();
   showToast(`"${word}" (${count} eşleşme) kırmızıya boyandı`);
 }
 
-// --- MİLİMETRİK AKOR HİZALAMA (.PY MANTIĞI & GHOST ÖNİZLEME) ---
+// --- MİLİMETRİK AKOR HİZALAMA ---
 function clearAlignSel() {
   alignSel = null;
   $("ghost").style.display = "none";
@@ -1821,7 +1928,7 @@ $("mfile").onchange = async e => {
   showToast(`Birleştirildi: ${Object.keys(web).length} güncel şarkı`);
 };
 
-// --- SAHNE KADROSU ---
+// --- SAHNE KADROSU (KAYDIRILABİLİR PENCERE + SABİT ALT KAYDET ÇUBUĞU) ---
 const ICONS = ["🎤", "🎸", "⚡", "🎙️", "🥁", "🎹", "🎻", "🎷", "🎺", "🪕", "🎧", "🔥"];
 const DEF_ROLES = [
   { icon: "🎤", title: "Solist" },
@@ -1854,19 +1961,21 @@ function renderDlg() {
   dlg.dataset.mode = "lineup";
   dlg.innerHTML = `
     <div class="dh"><span>🎵 ${esc(songs[cur].name.toUpperCase())} — SAHNE PLANI</span><button data-a="cancel">✕</button></div>
-    ${roles.map((r, i) => `<div class="rc" data-i="${i}">
-      <div class="rr">
-        <select data-f="icon">${ICONS.map(x => `<option${x === r.icon ? " selected" : ""}>${x}</option>`).join("")}</select>
-        <input data-f="title" placeholder="Rol (Solist, Ritim...)" value="${esc(r.title)}" style="font-weight:700">
-        <input data-f="person" list="ppl" placeholder="👤 Kim?" value="${esc(r.person)}">
-        <input data-f="cue" placeholder="⏱️ Giriş / Bölüm" value="${esc(r.cue)}">
-        <button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="del" class="danger">✕</button>
-      </div>
-      <input data-f="note" placeholder="📝 Özel not (Am pentatonik solo, nakaratta oktav gir...)" value="${esc(r.note)}" style="width:100%;margin-top:6px">
-    </div>`).join("")}
-    <div class="bar">Hızlı ekle: ${PRESETS.map(([i, t], k) => `<button data-p="${k}">${i} ${t}</button>`).join("")}</div>
-    <div id="prev"></div>
-    <div class="bar">
+    <div>
+      ${roles.map((r, i) => `<div class="rc" data-i="${i}">
+        <div class="rr">
+          <select data-f="icon">${ICONS.map(x => `<option${x === r.icon ? " selected" : ""}>${x}</option>`).join("")}</select>
+          <input data-f="title" placeholder="Rol (Solist, Ritim...)" value="${esc(r.title)}" style="font-weight:700">
+          <input data-f="person" list="ppl" placeholder="👤 Kim?" value="${esc(r.person)}">
+          <input data-f="cue" placeholder="⏱️ Giriş / Bölüm" value="${esc(r.cue)}">
+          <button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="del" class="danger">✕</button>
+        </div>
+        <input data-f="note" placeholder="📝 Özel not (Am pentatonik solo, nakaratta oktav gir...)" value="${esc(r.note)}" style="width:100%;margin-top:6px">
+      </div>`).join("")}
+      <div class="bar">Hızlı ekle: ${PRESETS.map(([i, t], k) => `<button data-p="${k}">${i} ${t}</button>`).join("")}</div>
+      <div id="prev"></div>
+    </div>
+    <div class="bar dlg-footer-sticky">
       <button data-a="copy">📋 Kişileri Diğer Şarkılara Kopyala</button>
       <button data-a="reset">🔄 Varsayılan</button>
       <button data-a="cancel">İptal</button>
