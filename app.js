@@ -22,7 +22,7 @@ function showToast(msg) {
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(toastT);
-  toastT = setTimeout(() => t.classList.remove("show"), 2000);
+  toastT = setTimeout(() => t.classList.remove("show"), 2200);
 }
 
 // --- 20 TEMA ---
@@ -66,6 +66,69 @@ const SYS = new Set([
   "app_theme", "repertuar_font_ayar", "last_pdf_export_dir", "last_pdf_font_size",
   "last_replace_color", "window_layout", "dialog_geometries", "button_orders"
 ]);
+
+// --- CİHAZ / GÖRÜNÜM MODU (TELEFON / TABLET / PC) ---
+let viewPref = localStorage.viewPref || "auto";
+
+function resolveViewMode() {
+  if (viewPref !== "auto") return viewPref;
+  if (window.innerWidth <= 720) return "phone";
+  if (window.innerWidth <= 1080) return "tablet";
+  return "pc";
+}
+
+function applyViewMode(mode = viewPref) {
+  viewPref = mode;
+  localStorage.viewPref = mode;
+  const active = resolveViewMode();
+  document.body.classList.remove("view-phone", "view-tablet", "view-pc");
+  document.body.classList.add("view-" + active);
+
+  const labels = { auto: "👁️ Görünüm", phone: "📱 Telefon", tablet: "📟 Tablet", pc: "🖥️ PC" };
+  $("bViewMenu").textContent = labels[mode] || "👁️ Görünüm";
+  document.querySelectorAll("#viewMenu button").forEach(b => {
+    b.classList.toggle("on", b.dataset.view === mode);
+  });
+
+  if (active === "phone") {
+    $("chordBox").classList.add("hidden");
+    $("tabBox").classList.add("hidden");
+    syncRightDockVisibility();
+  }
+}
+
+window.addEventListener("resize", () => {
+  if (viewPref === "auto") applyViewMode("auto");
+});
+
+// --- AÇILIR MENÜLER (GÖRÜNÜM & DAHA FAZLA) ---
+function closeAllDropdowns() {
+  document.querySelectorAll(".dropdown-panel").forEach(p => p.classList.remove("open"));
+}
+
+function toggleDropdown(btnEl, menuEl) {
+  const wasOpen = menuEl.classList.contains("open");
+  closeAllDropdowns();
+  if (!wasOpen) {
+    const r = btnEl.getBoundingClientRect();
+    menuEl.style.top = (r.bottom + 6) + "px";
+    menuEl.style.right = Math.max(8, window.innerWidth - r.right) + "px";
+    menuEl.classList.add("open");
+  }
+}
+
+$("bViewMenu").onclick = e => { e.stopPropagation(); toggleDropdown($("bViewMenu"), $("viewMenu")); };
+$("bMoreMenu").onclick = e => { e.stopPropagation(); toggleDropdown($("bMoreMenu"), $("moreMenu")); };
+$("moreMenu").onclick = e => e.stopPropagation();
+document.addEventListener("click", closeAllDropdowns);
+
+$("viewMenu").onclick = e => {
+  const v = e.target.dataset.view;
+  if (!v) return;
+  applyViewMode(v);
+  closeAllDropdowns();
+  showToast(`Görünüm: ${e.target.textContent.trim()}`);
+};
 
 // --- TUTUP SÜRÜKLEYEREK PANEL BOYUTLANDIRMA ---
 function initResizers() {
@@ -112,7 +175,9 @@ function initResizers() {
 }
 initResizers();
 
-// --- DAHİLİ SVG GİTAR AKOR KÜTÜPHANESİ ---
+// --- PC'DEN YÜKLENEN .PNG AKOR KÜTÜPHANESİ + YEDEK SVG ÇİZİM ---
+let pngChordLib = JSON.parse(localStorage.pngChordLib || "null") || {};
+
 const CHORD_SHAPES = {
   "C":   [-1, 3, 2, 0, 1, 0], "Cm":  [-1, 3, 5, 5, 4, 3], "C7":  [-1, 3, 2, 3, 1, 0], "Cmaj7": [-1, 3, 2, 0, 0, 0],
   "C#":  [-1, 4, 6, 6, 6, 4], "C#m": [-1, 4, 6, 6, 5, 4], "C#7": [-1, 4, 6, 4, 6, 4],
@@ -128,10 +193,20 @@ const CHORD_SHAPES = {
   "B":   [-1, 2, 4, 4, 4, 2], "Bm":  [-1, 2, 4, 4, 3, 2], "B7":  [-1, 2, 1, 2, 0, 2], "Bm7": [-1, 2, 4, 2, 3, 2]
 };
 
-function renderChordSVG(name) {
+function findPngForChord(name) {
+  if (pngChordLib[name]) return pngChordLib[name];
+  const low = name.toLowerCase();
+  const hit = Object.keys(pngChordLib).find(k => k.toLowerCase() === low);
+  return hit ? pngChordLib[hit] : null;
+}
+
+function renderChordVisual(name) {
+  const png = findPngForChord(name);
+  if (png) return `<img src="${png}" alt="${esc(name)}">`;
+
   const clean = name.split("/")[0].trim();
   const frets = CHORD_SHAPES[clean];
-  if (!frets) return `<div style="padding:18px 8px;opacity:.6;font-size:11px">Diyagram<br>kayıtlı değil</div>`;
+  if (!frets) return `<div style="padding:18px 6px;opacity:.6;font-size:11px">PNG / Diyagram<br>yüklü değil</div>`;
   const played = frets.filter(f => f > 0);
   const minF = played.length ? Math.min(...played) : 1;
   const maxF = played.length ? Math.max(...played) : 4;
@@ -162,6 +237,121 @@ function renderChordSVG(name) {
   return svg + `</svg>`;
 }
 
+// PNG Dosyasını Optimize Edip DataURL Olarak Okuma
+function fileToOptimizedDataUrl(file) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 220;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/png"));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function savePngChordsBatch(entries) {
+  Object.assign(pngChordLib, entries);
+  try { localStorage.pngChordLib = JSON.stringify(pngChordLib); } catch {}
+  if (auth.currentUser) {
+    const keys = Object.keys(entries);
+    for (let i = 0; i < keys.length; i += 200) {
+      const b = writeBatch(db);
+      keys.slice(i, i + 200).forEach(k => {
+        b.set(doc(db, "chord_pngs", encodeURIComponent(k)), { name: k, dataUrl: entries[k] });
+      });
+      await b.commit();
+    }
+  }
+}
+
+$("pngFiles").onchange = async e => {
+  const files = [...(e.target.files || [])];
+  e.target.value = "";
+  if (!files.length) return;
+  showToast(`${files.length} PNG akor işleniyor...`);
+  const added = {};
+  for (const f of files) {
+    const chordName = f.name.replace(/\.[^.]+$/, "").trim();
+    if (!chordName) continue;
+    added[chordName] = await fileToOptimizedDataUrl(f);
+  }
+  await savePngChordsBatch(added);
+  renderChordDiagrams();
+  showToast(`${Object.keys(added).length} PNG akor kütüphaneye eklendi!`);
+  if ($("dlg").open && $("dlg").dataset.mode === "lib") openChordLibraryModal();
+};
+
+function openChordLibraryModal() {
+  const dlg = $("dlg");
+  dlg.dataset.mode = "lib";
+  const allNames = [...new Set([...Object.keys(pngChordLib), ...Object.keys(CHORD_SHAPES)])].sort();
+
+  const renderLibGrid = (filter = "") => {
+    const q = filter.toLowerCase();
+    const list = allNames.filter(n => n.toLowerCase().includes(q));
+    $("libGridBox").innerHTML = list.map(n => {
+      const hasPng = Boolean(findPngForChord(n));
+      return `<div class="lib-item">
+        <b>${esc(n)} ${hasPng ? "🖼️" : ""}</b>
+        ${renderChordVisual(n)}
+        <div style="display:flex;gap:4px;justify-content:center;width:100%">
+          <button class="mini-btn on" data-addsong="${esc(n)}" title="Açık Şarkıya Ekle">+ Şarkıya</button>
+          ${hasPng ? `<button class="mini-btn danger" data-delpng="${esc(n)}" title="PNG Sil">🗑</button>` : ""}
+        </div>
+      </div>`;
+    }).join("") || `<div class="empty">Eşleşen akor bulunamadı.</div>`;
+  };
+
+  dlg.innerHTML = `
+    <div class="dh">
+      <span>🎸 Akor Kütüphanesi (${Object.keys(pngChordLib).length} Yüklü PNG)</span>
+      <button onclick="this.closest('dialog').close()">✕</button>
+    </div>
+    <div class="bar">
+      <button id="libUploadPng" class="on">📁 PC'den .PNG Akorları Yükle (Toplu)</button>
+      <input id="libSearch" placeholder="🔍 Akor ara (Am, F#m, G7...)" style="width:200px">
+    </div>
+    <div id="libGridBox" class="lib-grid"></div>`;
+
+  renderLibGrid();
+  dlg.showModal();
+
+  $("libUploadPng").onclick = () => $("pngFiles").click();
+  $("libSearch").oninput = e => renderLibGrid(e.target.value);
+  $("libGridBox").onclick = async e => {
+    const addName = e.target.dataset.addsong;
+    const delName = e.target.dataset.delpng;
+    if (addName) {
+      if (!cur) return alert("Önce soldan bir şarkı seçin.");
+      const list = new Set(songs[cur].customChords || []);
+      list.add(addName);
+      upd("customChords", [...list]);
+      renderChordDiagrams();
+      showToast(`"${addName}" şarkının akor paneline eklendi`);
+    } else if (delName) {
+      if (!confirm(`"${delName}" PNG görseli silinsin mi?`)) return;
+      delete pngChordLib[delName];
+      try { localStorage.pngChordLib = JSON.stringify(pngChordLib); } catch {}
+      if (auth.currentUser) await deleteDoc(doc(db, "chord_pngs", encodeURIComponent(delName))).catch(() => {});
+      renderLibGrid($("libSearch").value);
+      renderChordDiagrams();
+      showToast(`"${delName}" silindi`);
+    }
+  };
+}
+$("bChordLib").onclick = openChordLibraryModal;
+$("bOpenLibInline").onclick = openChordLibraryModal;
+
 // --- UYGULAMA DURUMU ---
 let songs = {};
 let cur = null;
@@ -176,6 +366,7 @@ let alignSel = null;
 let filters = new Set();
 let unsubSongs = null;
 let unsubSettings = null;
+let unsubChords = null;
 let customRhythms = JSON.parse(localStorage.rhythms || "null") || [...DEFAULT_RHYTHMS];
 let notebookRecords = JSON.parse(localStorage.nbRecords || "null") || {
   "Genel Notlar": { left: "", right: "", split: false }
@@ -191,16 +382,14 @@ const contrastFg = hex => {
   return (r * 299 + g * 587 + b * 114) / 1000 > 165 ? "#111827" : "#FFFFFF";
 };
 
-// --- GERÇEK PT / PX FONT BOYUTU & İKİ PARMAKLA SIKIŞTIRMA (PINCH-TO-ZOOM) ---
-let edSize = +localStorage.edSize || (innerWidth < 900 ? 14 : 16);
+// --- GERÇEK PT / PX FONT BOYUTU & PINCH-TO-ZOOM ---
+let edSize = +localStorage.edSize || (innerWidth < 720 ? 14 : 16);
 
 function setEdSize(px) {
   edSize = Math.round(Math.max(8, Math.min(44, px)) * 10) / 10;
   document.documentElement.style.setProperty("--ed-size", edSize + "px");
   ed.style.fontSize = edSize + "px";
-  ed.querySelectorAll("[style*='font-size']").forEach(el => {
-    el.style.fontSize = "";
-  });
+  ed.querySelectorAll("[style*='font-size']").forEach(el => { el.style.fontSize = ""; });
   if ($("zVal")) $("zVal").textContent = Math.round(edSize) + "px";
   localStorage.edSize = edSize;
 }
@@ -242,24 +431,13 @@ ed.addEventListener("touchend", e => {
   if (e.touches.length < 2) pinchStartDist = 0;
 });
 
-// --- MOBİLDE KAYDIRIRKEN ÜST MENÜLERİ OTOMATİK GİZLEME (SÖZLERE MAKSİMUM ALAN) ---
-let lastScrollTop = 0;
-ed.addEventListener("scroll", () => {
-  if (innerWidth > 900) return;
-  const st = ed.scrollTop;
-  if (st > 35 && st > lastScrollTop + 6) {
-    document.body.classList.add("compact-scroll");
-  } else if (st <= 10 || st < lastScrollTop - 18) {
-    document.body.classList.remove("compact-scroll");
-  }
-  lastScrollTop = st;
-}, { passive: true });
+// --- TÜM PENCERELER & BARLAR SADECE BUTONLA AÇILIR/KAPANIR ---
+$("bHideTop").onclick = () => document.body.classList.add("top-hidden");
+$("bShowTop").onclick = () => document.body.classList.remove("top-hidden");
 
-$("bShowBars").onclick = () => {
-  document.body.classList.remove("compact-scroll");
-};
+$("bToggleSubHdr").onclick = () => $("subHeader").classList.toggle("closed");
+$("bToggleInfoBar").onclick = () => { $("subHeader").classList.toggle("closed"); closeAllDropdowns(); };
 
-// --- YAN MENÜ KONTROLÜ ---
 function openSideDrawer() {
   $("side").classList.add("open");
   $("backdrop").classList.add("show");
@@ -269,18 +447,19 @@ function closeSideDrawer() {
   $("backdrop").classList.remove("show");
 }
 $("bList").onclick = () => {
-  if (innerWidth <= 900) {
+  if (resolveViewMode() === "phone") {
     $("side").classList.contains("open") ? closeSideDrawer() : openSideDrawer();
   } else {
-    const hidden = $("side").style.display === "none";
-    $("side").style.display = hidden ? "flex" : "none";
-    $("resLeft").style.display = hidden ? "block" : "none";
+    const closed = $("side").classList.toggle("closed");
+    $("resLeft").style.display = closed ? "none" : "";
   }
 };
-$("bCloseSide").onclick = closeSideDrawer;
+$("bCloseSide").onclick = () => {
+  if (resolveViewMode() === "phone") closeSideDrawer();
+  else { $("side").classList.add("closed"); $("resLeft").style.display = "none"; }
+};
 $("backdrop").onclick = closeSideDrawer;
 
-// --- SAĞ PANELLER (AKORLAR & TAB) AÇ/KAPA ---
 function syncRightDockVisibility() {
   const cHidden = $("chordBox").classList.contains("hidden");
   const tHidden = $("tabBox").classList.contains("hidden");
@@ -291,16 +470,12 @@ function syncRightDockVisibility() {
   $("resRight").style.display = bothHidden ? "none" : "";
   $("resRightSplit").style.display = (cHidden || tHidden) ? "none" : "";
 }
-// Mobilde şarkı sözlerinin geniş görünmesi için sağ paneller başlangıçta kapalı başlar, butona basınca açılır
-if (innerWidth <= 900) {
-  $("chordBox").classList.add("hidden");
-  $("tabBox").classList.add("hidden");
-  syncRightDockVisibility();
-}
 $("bChordsPanel").onclick = () => { $("chordBox").classList.toggle("hidden"); syncRightDockVisibility(); };
 $("bTabPanel").onclick = () => { $("tabBox").classList.toggle("hidden"); syncRightDockVisibility(); };
 $("bHideChords").onclick = () => { $("chordBox").classList.add("hidden"); syncRightDockVisibility(); };
 $("bHideTab").onclick = () => { $("tabBox").classList.add("hidden"); syncRightDockVisibility(); };
+
+applyViewMode(viewPref);
 
 // --- TEMA & LİSTE FONT ---
 function applyListFont() {
@@ -342,6 +517,7 @@ onAuthStateChanged(auth, u => {
   $("app").style.display = u ? "flex" : "none";
   if (unsubSongs) { unsubSongs(); unsubSongs = null; }
   if (unsubSettings) { unsubSettings(); unsubSettings = null; }
+  if (unsubChords) { unsubChords(); unsubChords = null; }
 
   if (u) {
     unsubSongs = onSnapshot(collection(db, "songs"), snap => {
@@ -356,6 +532,16 @@ onAuthStateChanged(auth, u => {
       });
       renderList();
     }, e => alert("Veri okunamadı: " + e.message));
+
+    unsubChords = onSnapshot(collection(db, "chord_pngs"), snap => {
+      snap.docChanges().forEach(c => {
+        const d = c.doc.data();
+        if (c.type === "removed") delete pngChordLib[d.name];
+        else if (d?.name && d?.dataUrl) pngChordLib[d.name] = d.dataUrl;
+      });
+      try { localStorage.pngChordLib = JSON.stringify(pngChordLib); } catch {}
+      renderChordDiagrams();
+    });
 
     unsubSettings = onSnapshot(doc(db, "meta", "studio"), snap => {
       if (!snap.exists()) return;
@@ -401,7 +587,7 @@ function renderList() {
   const q = $("q").value.toLowerCase();
   const isFiltered = Boolean(q || filters.size);
   if (!Object.keys(songs).length) {
-    $("list").innerHTML = '<div class="empty">Henüz şarkı yok.<br>Üstteki <b>📥 JSON</b> ile eski repertuarını aktar ya da <b>＋</b> ile yeni şarkı ekle.</div>';
+    $("list").innerHTML = '<div class="empty">Henüz şarkı yok.<br><b>⋯ Daha Fazla → JSON İçe Aktar</b> ile repertuarını yükle ya da <b>＋</b> ile yeni şarkı ekle.</div>';
     return;
   }
 
@@ -485,7 +671,6 @@ $("list").onclick = async e => {
     }
   } else {
     clearAlignSel();
-    document.body.classList.remove("compact-scroll");
     cur = id;
     off = 0;
     show();
@@ -534,7 +719,17 @@ $("tagf").onclick = e => {
   renderList();
 };
 
-// --- ŞARKI GÖSTERİMİ & BANNER ---
+// --- ŞARKI GÖSTERİMİ & HTML BOŞLUK TEMİZLEME ---
+function normalizeNotepadHtml(raw) {
+  if (!raw) return "";
+  if (!/<(span|p|br|div|font)\b/i.test(raw)) return esc(raw);
+  // Masaüstü Qt HTML'inden gelen fazla dikey paragraf boşluklarını temizle
+  return raw
+    .replace(/<p[^>]*>\s*(<br\s*\/?>)?\s*<\/p>/gi, "<br>")
+    .replace(/<p[^>]*>/gi, "<div>")
+    .replace(/<\/p>/gi, "</div>");
+}
+
 function rhyOpts(s) {
   $("capo").innerHTML = [...new Set([...CAPO, s?.kapo].filter(Boolean))].map(c => `<option>${esc(c)}</option>`).join("");
   const r = [...new Set([...customRhythms, s?.ritim].filter(Boolean))];
@@ -570,11 +765,8 @@ function show(keep) {
     b.style.color = on ? contrastFg(TAGS[tn]) : TAGS[tn];
   });
 
-  const h = s.sozler || "";
   const st = ed.scrollTop;
-  if (/<(span|p|br|div|font)\b/i.test(h)) ed.innerHTML = h;
-  else ed.textContent = h;
-
+  ed.innerHTML = normalizeNotepadHtml(s.sozler || "");
   setEdSize(edSize);
   $("tab").value = s.tab_not || "";
   if (keep) ed.scrollTop = st;
@@ -629,7 +821,7 @@ $("tags").onclick = e => {
   renderList();
 };
 
-// --- KIRMIZI AKOR ALGILAMA & DİYAGRAMLAR ---
+// --- .PY MANTIGIYLA KIRMIZI AKOR ALGILAMA & PNG DİYAGRAM PANELİ ---
 const isRedEl = el => {
   if (!el || el === ed) return false;
   const m = getComputedStyle(el).color.match(/\d+/g);
@@ -657,16 +849,16 @@ function extractRedChords() {
 
 function renderChordDiagrams() {
   if (!cur) {
-    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px;text-align:center">Şarkı seçildiğinde akor diyagramları burada görünür.</div>`;
+    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px;text-align:center">Şarkı seçildiğinde akor görselleri burada görünür.</div>`;
     return;
   }
   const chords = extractRedChords();
   if (!chords.length) {
-    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px;text-align:center">Şarkı sözlerindeki akorları kırmızıya boyadığınızda diyagramları burada otomatik görünür.</div>`;
+    $("chordGrid").innerHTML = `<div style="opacity:.55;font-size:12px;padding:12px;text-align:center">Şarkı içindeki kırmızı akorlar otomatik tespit edilip burada gösterilir.</div>`;
     return;
   }
   $("chordGrid").innerHTML = chords.map(c =>
-    `<div class="chordCard" data-ch="${esc(c)}" title="Büyütmek için tıkla"><b>${esc(c)}</b>${renderChordSVG(c)}</div>`
+    `<div class="chordCard" data-ch="${esc(c)}" title="Büyütmek için tıkla"><b>${esc(c)}</b>${renderChordVisual(c)}</div>`
   ).join("");
 }
 renderChordDiagrams();
@@ -686,8 +878,9 @@ $("chordGrid").onclick = e => {
   if (!card) return;
   const ch = card.dataset.ch;
   const dlg = $("dlg");
-  dlg.innerHTML = `<div class="dh"><span>🎸 ${esc(ch)} Akor Diyagramı</span><button onclick="this.closest('dialog').close()">✕</button></div>
-    <div style="padding:24px;text-align:center;transform:scale(1.8);transform-origin:top center;height:210px">${renderChordSVG(ch)}</div>`;
+  dlg.dataset.mode = "zoom";
+  dlg.innerHTML = `<div class="dh"><span>🎸 ${esc(ch)} Akor Görseli</span><button onclick="this.closest('dialog').close()">✕</button></div>
+    <div style="padding:24px;display:flex;justify-content:center;align-items:center;transform:scale(1.8);transform-origin:top center;height:230px">${renderChordVisual(ch)}</div>`;
   dlg.showModal();
 };
 
@@ -777,7 +970,7 @@ function colorAllSelectedRed() {
   showToast(`"${word}" akorları kırmızıya boyandı`);
 }
 
-// --- AKOR HİZALAMA ---
+// --- MİLİMETRİK AKOR HİZALAMA (.PY MANTIĞI & GHOST ÖNİZLEME) ---
 function clearAlignSel() {
   alignSel = null;
   $("ghost").style.display = "none";
@@ -791,29 +984,46 @@ $("bAlign").onclick = () => {
   $("bAlign").classList.toggle("on", alignMode);
   ed.classList.toggle("align-cursor", alignMode);
   ed.contentEditable = !!cur && !document.body.classList.contains("stage") && !alignMode;
-  if (alignMode) showToast("Hizala açık: Kırmızı akora dokun, sonra hedef yere dokun");
+  if (alignMode) showToast("Hizala açık: Kırmızı akora tıkla, sonra hedef yere tıkla");
 };
 
-function getCharWidth() {
+function getCharMetrics() {
   const probe = document.createElement("span");
   probe.style.font = getComputedStyle(ed).font;
   probe.style.visibility = "hidden";
+  probe.style.position = "absolute";
   probe.textContent = "MMMMMMMMMM";
   ed.appendChild(probe);
-  const w = probe.getBoundingClientRect().width / 10 || 9.6;
+  const rect = probe.getBoundingClientRect();
+  const cw = rect.width / 10 || 9.6;
+  const lh = parseFloat(getComputedStyle(ed).lineHeight) || (edSize * 1.08);
   probe.remove();
-  return w;
+  return { cw, lh };
 }
 
-ed.addEventListener("mousemove", e => {
+function updateGhostPos(clientX, clientY) {
   if (!alignMode || !alignSel) return;
-  const rect = $("edWrap").getBoundingClientRect();
+  const wrapRect = $("edWrap").getBoundingClientRect();
+  const edStyle = getComputedStyle(ed);
+  const padL = parseFloat(edStyle.paddingLeft) || 16;
+  const padT = parseFloat(edStyle.paddingTop) || 12;
+  const { cw, lh } = getCharMetrics();
+
+  const relX = clientX - wrapRect.left - padL + ed.scrollLeft;
+  const relY = clientY - wrapRect.top - padT + ed.scrollTop;
+  const col = Math.max(0, Math.round(relX / cw));
+  const row = Math.max(0, Math.floor(relY / lh));
+
   const g = $("ghost");
-  g.style.font = getComputedStyle(ed).font;
+  g.style.font = edStyle.font;
   g.textContent = alignSel.text;
-  g.style.left = (e.clientX - rect.left + 4) + "px";
-  g.style.top = (e.clientY - rect.top - 10) + "px";
+  g.style.left = (padL + col * cw - ed.scrollLeft) + "px";
+  g.style.top = (padT + row * lh - ed.scrollTop) + "px";
   g.style.display = "block";
+}
+
+ed.addEventListener("pointermove", e => {
+  if (alignMode && alignSel) updateGhostPos(e.clientX, e.clientY);
 });
 
 ed.addEventListener("click", e => {
@@ -824,13 +1034,16 @@ ed.addEventListener("click", e => {
       alignSel = { el: targetSpan, text: targetSpan.textContent.trim() };
       targetSpan.classList.add("align-selected");
       $("bAlign").textContent = `🎯 Taşı: ${alignSel.text}`;
+      updateGhostPos(e.clientX, e.clientY);
     }
     return;
   }
 
-  const cw = getCharWidth();
+  const { cw } = getCharMetrics();
+  const edStyle = getComputedStyle(ed);
+  const padL = parseFloat(edStyle.paddingLeft) || 16;
   const edRect = ed.getBoundingClientRect();
-  const clickCol = Math.max(0, Math.round((e.clientX - edRect.left - 18 + ed.scrollLeft) / cw));
+  const clickCol = Math.max(0, Math.round((e.clientX - edRect.left - padL + ed.scrollLeft) / cw));
 
   const range = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
   let targetLineEl = range ? (range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer) : ed;
@@ -840,7 +1053,9 @@ ed.addEventListener("click", e => {
 
   const chordText = alignSel.text;
   const oldEl = alignSel.el;
-  oldEl.remove();
+  // Eski akorun kapladığı genişliği boşlukla doldur ki satırdaki diğer akorlar kaymasın
+  const placeholder = document.createTextNode(" ".repeat(chordText.length));
+  oldEl.parentNode.replaceChild(placeholder, oldEl);
   clearAlignSel();
 
   const newSpan = document.createElement("span");
@@ -855,7 +1070,7 @@ ed.addEventListener("click", e => {
   } else {
     const plain = targetLineEl.textContent || "";
     if (clickCol >= plain.length) {
-      targetLineEl.appendChild(document.createTextNode(" ".repeat(clickCol - plain.length) + " "));
+      targetLineEl.appendChild(document.createTextNode(" ".repeat(clickCol - plain.length)));
       targetLineEl.appendChild(newSpan);
     } else if (range && range.startContainer.nodeType === 3) {
       const tn = range.startContainer;
@@ -868,7 +1083,6 @@ ed.addEventListener("click", e => {
       if (after) frag.appendChild(document.createTextNode(after));
       tn.parentNode.replaceChild(frag, tn);
     } else {
-      targetLineEl.appendChild(document.createTextNode(" "));
       targetLineEl.appendChild(newSpan);
     }
   }
@@ -903,8 +1117,10 @@ ed.addEventListener("keydown", e => {
 
 // --- BUL & DEĞİŞTİR / TOPLU BOYA ---
 $("bFind").onclick = () => {
+  closeAllDropdowns();
   if (!cur) return alert("Önce bir şarkı seçin.");
   const dlg = $("dlg");
+  dlg.dataset.mode = "find";
   dlg.innerHTML = `
     <div class="dh"><span>🔍 Bul, Değiştir ve Renklendir</span><button onclick="this.closest('dialog').close()">✕</button></div>
     <div style="padding:14px;display:flex;flex-direction:column;gap:10px">
@@ -972,6 +1188,7 @@ $("bFind").onclick = () => {
 // --- LİSTE GÖRÜNÜMÜ AYARLARI ---
 $("bListFont").onclick = () => {
   const dlg = $("dlg");
+  dlg.dataset.mode = "font";
   dlg.innerHTML = `
     <div class="dh"><span>🔠 Repertuar Liste Görünümü</span><button onclick="this.closest('dialog').close()">✕</button></div>
     <div style="padding:14px;display:flex;flex-direction:column;gap:12px">
@@ -1007,7 +1224,9 @@ $("bListFont").onclick = () => {
 
 // --- ÇALIŞMA DEFTERİ ---
 $("bNb").onclick = () => {
+  closeAllDropdowns();
   const dlg = $("dlg");
+  dlg.dataset.mode = "nb";
   const saveNbState = () => {
     const l = $("nbLeft"), r = $("nbRight");
     if (!l) return;
@@ -1167,8 +1386,10 @@ $("bNb").onclick = () => {
 
 // --- PDF / YAZDIRMA ---
 $("bPdf").onclick = () => {
+  closeAllDropdowns();
   if (!cur) return alert("Önce bir şarkı seçin.");
   const dlg = $("dlg");
+  dlg.dataset.mode = "pdf";
   dlg.innerHTML = `
     <div class="dh"><span>📄 PDF / Yazdırma Ayarları</span><button onclick="this.closest('dialog').close()">✕</button></div>
     <div style="padding:14px;display:flex;flex-direction:column;gap:12px">
@@ -1212,7 +1433,6 @@ function toggleScroll() {
     $("bScroll").classList.remove("on");
   } else {
     let y = ed.scrollTop;
-    if (innerWidth <= 900) document.body.classList.add("compact-scroll");
     timer = setInterval(() => {
       y = Math.max(y, ed.scrollTop) + speed * 0.04;
       ed.scrollTop = y;
@@ -1275,7 +1495,7 @@ document.addEventListener("keydown", e => {
 });
 
 // --- JSON İÇE AKTAR / YEDEK / .PY BİRLEŞTİR ---
-$("bImp").onclick = () => $("file").click();
+$("bImp").onclick = () => { closeAllDropdowns(); $("file").click(); };
 $("file").onchange = async e => {
   const f = e.target.files[0];
   if (!f) return;
@@ -1326,8 +1546,8 @@ function webSongs(old = {}) {
   });
   return out;
 }
-$("bBak").onclick = () => dl(`Gitar_Repertuar_Yedek_${new Date().toISOString().slice(0, 10)}.json`, webSongs());
-$("bMerge").onclick = () => $("mfile").click();
+$("bBak").onclick = () => { closeAllDropdowns(); dl(`Gitar_Repertuar_Yedek_${new Date().toISOString().slice(0, 10)}.json`, webSongs()); };
+$("bMerge").onclick = () => { closeAllDropdowns(); $("mfile").click(); };
 $("mfile").onchange = async e => {
   const f = e.target.files[0];
   e.target.value = "";
@@ -1373,6 +1593,7 @@ function preview() {
 function renderDlg() {
   const people = [...new Set(Object.values(songs).flatMap(s => getLine(s).map(r => r.person.trim())).filter(Boolean))];
   $("ppl").innerHTML = people.map(p => `<option value="${esc(p)}">`).join("");
+  dlg.dataset.mode = "lineup";
   dlg.innerHTML = `
     <div class="dh"><span>🎵 ${esc(songs[cur].name.toUpperCase())} — SAHNE PLANI</span><button data-a="cancel">✕</button></div>
     ${roles.map((r, i) => `<div class="rc" data-i="${i}">
