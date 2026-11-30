@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, getDocs, onSnapshot, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBj6fpdDPWYCHdA8pkayUwVDYM-gHJtqDI",
@@ -96,6 +96,7 @@ function applyViewMode(mode = viewPref) {
     tabOpen = false;
   } else {
     $("side").classList.remove("closed");
+    $("resLeft").style.display = "";
     chordsOpen = true;
     tabOpen = true;
   }
@@ -142,11 +143,13 @@ $("viewMenu").addEventListener("click", e => {
 $("moreMenu").addEventListener("click", e => e.stopPropagation());
 document.addEventListener("click", closeAllDropdowns);
 
-// --- TUTUP SÜRÜKLEYEREK PANEL BOYUTLANDIRMA ---
+// --- TUTUP SÜRÜKLEYEREK PANEL BOYUTLANDIRMA (PC & TABLET) ---
 function initResizers() {
   const r = document.documentElement.style;
   if (localStorage.leftW) r.setProperty("--left-w", localStorage.leftW + "px");
   if (localStorage.rightW) r.setProperty("--right-w", localStorage.rightW + "px");
+  if (localStorage.tabletLeftW) r.setProperty("--tablet-left-w", localStorage.tabletLeftW + "px");
+  if (localStorage.tabletRightW) r.setProperty("--tablet-right-w", localStorage.tabletRightW + "px");
   if (localStorage.chordH) r.setProperty("--chord-h", localStorage.chordH + "%");
 
   function attachDrag(el, onMove) {
@@ -167,15 +170,29 @@ function initResizers() {
   }
 
   attachDrag($("resLeft"), ev => {
-    const w = Math.max(200, Math.min(window.innerWidth * 0.5, ev.clientX));
-    r.setProperty("--left-w", w + "px");
-    localStorage.leftW = Math.round(w);
+    const mode = resolveViewMode();
+    const minW = mode === "tablet" ? 150 : 190;
+    const w = Math.max(minW, Math.min(window.innerWidth * 0.55, ev.clientX));
+    if (mode === "tablet") {
+      r.setProperty("--tablet-left-w", w + "px");
+      localStorage.tabletLeftW = Math.round(w);
+    } else {
+      r.setProperty("--left-w", w + "px");
+      localStorage.leftW = Math.round(w);
+    }
   });
 
   attachDrag($("resRight"), ev => {
-    const w = Math.max(200, Math.min(window.innerWidth * 0.5, window.innerWidth - ev.clientX));
-    r.setProperty("--right-w", w + "px");
-    localStorage.rightW = Math.round(w);
+    const mode = resolveViewMode();
+    const minW = mode === "tablet" ? 150 : 190;
+    const w = Math.max(minW, Math.min(window.innerWidth * 0.55, window.innerWidth - ev.clientX));
+    if (mode === "tablet") {
+      r.setProperty("--tablet-right-w", w + "px");
+      localStorage.tabletRightW = Math.round(w);
+    } else {
+      r.setProperty("--right-w", w + "px");
+      localStorage.rightW = Math.round(w);
+    }
   });
 
   attachDrag($("resRightSplit"), ev => {
@@ -187,11 +204,11 @@ function initResizers() {
 }
 initResizers();
 
-// --- AKILLI BARELİ / PARANTEZLİ .PNG AKOR EŞLEŞTİRME ---
-let pngChordLib = JSON.parse(localStorage.pngChordLib || "null") || {};
+// --- AKILLI BARELİ / PARANTEZLİ .PNG AKOR EŞLEŞTİRME & BULUT SENKRONU ---
+let pngChordLib = {};
+try { pngChordLib = JSON.parse(localStorage.pngChordLib || "{}") || {}; } catch {}
 let chordVariantIdx = {};
 
-// "F (Bareli)" -> "F", "Cm (Bareli 2)" -> "Cm"
 const stripChordParens = name => String(name || "").replace(/\s*\([^)]*\)/g, "").trim();
 
 function getMatchingPngEntries(chordName) {
@@ -224,7 +241,7 @@ function getSelectedPngForChord(chordName) {
 
 function renderChordVisual(name) {
   const hit = getSelectedPngForChord(name);
-  if (hit) return `<img src="${hit.dataUrl}" alt="${esc(hit.key)}">`;
+  if (hit && hit.dataUrl) return `<img src="${hit.dataUrl}" alt="${esc(hit.key)}">`;
   return `<div style="padding:18px 6px;opacity:.6;font-size:11px">PNG görseli<br>yüklü değil</div>`;
 }
 
@@ -234,7 +251,7 @@ function fileToOptimizedDataUrl(file) {
     reader.onload = ev => {
       const img = new Image();
       img.onload = () => {
-        const maxW = 260;
+        const maxW = 240;
         const scale = img.width > maxW ? maxW / img.width : 1;
         const c = document.createElement("canvas");
         c.width = Math.round(img.width * scale);
@@ -254,9 +271,9 @@ async function savePngChordsBatch(entries) {
   try { localStorage.pngChordLib = JSON.stringify(pngChordLib); } catch {}
   if (auth.currentUser) {
     const keys = Object.keys(entries);
-    for (let i = 0; i < keys.length; i += 200) {
+    for (let i = 0; i < keys.length; i += 100) {
       const b = writeBatch(db);
-      keys.slice(i, i + 200).forEach(k => {
+      keys.slice(i, i + 100).forEach(k => {
         b.set(doc(db, "chord_pngs", encodeURIComponent(k)), { name: k, dataUrl: entries[k] });
       });
       await b.commit();
@@ -264,11 +281,27 @@ async function savePngChordsBatch(entries) {
   }
 }
 
+async function fetchCloudPngChords() {
+  if (!auth.currentUser) return;
+  try {
+    const snap = await getDocs(collection(db, "chord_pngs"));
+    snap.forEach(d => {
+      const data = d.data();
+      const k = data?.name || decodeURIComponent(d.id);
+      if (k && data?.dataUrl) pngChordLib[k] = data.dataUrl;
+    });
+    try { localStorage.pngChordLib = JSON.stringify(pngChordLib); } catch {}
+    renderChordDiagrams();
+  } catch (e) {
+    console.warn("Bulut PNG akorları çekilemedi:", e);
+  }
+}
+
 $("pngFiles").onchange = async e => {
   const files = [...(e.target.files || [])];
   e.target.value = "";
   if (!files.length) return;
-  showToast(`${files.length} PNG akor işleniyor...`);
+  showToast(`${files.length} PNG akor buluta yükleniyor...`);
   const added = {};
   for (const f of files) {
     const chordName = f.name.replace(/\.[^.]+$/, "").trim();
@@ -277,7 +310,7 @@ $("pngFiles").onchange = async e => {
   }
   await savePngChordsBatch(added);
   renderChordDiagrams();
-  showToast(`${Object.keys(added).length} PNG akor kütüphaneye eklendi!`);
+  showToast(`${Object.keys(added).length} PNG akor tüm cihazlar için kaydedildi!`);
   if ($("dlg").open && $("dlg").dataset.mode === "lib") openChordLibraryModal();
 };
 
@@ -290,7 +323,7 @@ function openChordLibraryModal() {
     const q = filter.toLowerCase();
     const list = allNames.filter(n => n.toLowerCase().includes(q));
     if (!allNames.length) {
-      $("libGridBox").innerHTML = `<div class="empty" style="grid-column:1/-1">Henüz yüklü PNG akor yok.<br>Yukarıdaki <b>📁 PC'den .PNG Akorları Yükle</b> butonuna tıklayıp kendi akor görsellerini seçebilirsin.</div>`;
+      $("libGridBox").innerHTML = `<div class="empty" style="grid-column:1/-1">Henüz yüklü PNG akor yok.<br>Yukarıdaki <b>📁 PC'den .PNG Akorları Yükle</b> butonuna tıklayıp akor görsellerini seçebilirsin; seçtiğin görseller otomatik olarak telefon ve tablete de eşitlenir.</div>`;
       return;
     }
     $("libGridBox").innerHTML = list.map(n => `<div class="lib-item">
@@ -326,7 +359,7 @@ function openChordLibraryModal() {
       if (!cur) return alert("Önce soldan bir şarkı seçin.");
       addChordToCurrentSong(addName);
     } else if (delName) {
-      if (!confirm(`"${delName}" PNG görseli silinsin mi?`)) return;
+      if (!confirm(`"${delName}" PNG görseli tüm cihazlardan silinsin mi?`)) return;
       delete pngChordLib[delName];
       try { localStorage.pngChordLib = JSON.stringify(pngChordLib); } catch {}
       if (auth.currentUser) await deleteDoc(doc(db, "chord_pngs", encodeURIComponent(delName))).catch(() => {});
@@ -419,12 +452,10 @@ ed.addEventListener("touchend", e => {
   if (e.touches.length < 2) pinchStartDist = 0;
 });
 
-// --- TÜM PENCERELER & BARLAR SADECE BUTONLA AÇILIR/KAPANIR + KOŞULLU ANİMASYON ---
+// --- TÜM PENCERELER & BARLAR ---
 $("bHideTop").onclick = () => document.body.classList.add("top-hidden");
 $("bShowTop").onclick = () => document.body.classList.remove("top-hidden");
-
 $("bToggleSubHdr").onclick = () => $("subHeader").classList.toggle("closed");
-$("bToggleInfoBar").onclick = () => { $("subHeader").classList.toggle("closed"); closeAllDropdowns(); };
 
 function openSideDrawer() {
   $("side").classList.add("open");
@@ -468,7 +499,6 @@ function syncRightDockVisibility(changedPane = null) {
     dock.classList.add("both-open");
     $("resRight").style.display = "";
     $("resRightSplit").style.display = "";
-    // Biri halihazırda açıkken diğeri açıldıysa fade animasyonu ile gelir
     if (changedPane === "chords") {
       void cBox.offsetWidth;
       cBox.classList.add("fade-in-pane");
@@ -541,7 +571,7 @@ $("lf").onsubmit = async e => {
 };
 $("bOut").onclick = () => signOut(auth);
 
-onAuthStateChanged(auth, u => {
+onAuthStateChanged(auth, async u => {
   $("login").style.display = u ? "none" : "flex";
   $("app").style.display = u ? "flex" : "none";
   if (unsubSongs) { unsubSongs(); unsubSongs = null; }
@@ -549,6 +579,21 @@ onAuthStateChanged(auth, u => {
   if (unsubChords) { unsubChords(); unsubChords = null; }
 
   if (u) {
+    // 1. Buluttaki tüm PNG akor görsellerini doğrudan çek
+    await fetchCloudPngChords();
+
+    // 2. Canlı değişiklikleri dinle
+    unsubChords = onSnapshot(collection(db, "chord_pngs"), snap => {
+      snap.docChanges().forEach(c => {
+        const d = c.doc.data();
+        const k = d?.name || decodeURIComponent(c.doc.id);
+        if (c.type === "removed") delete pngChordLib[k];
+        else if (k && d?.dataUrl) pngChordLib[k] = d.dataUrl;
+      });
+      try { localStorage.pngChordLib = JSON.stringify(pngChordLib); } catch {}
+      renderChordDiagrams();
+    });
+
     unsubSongs = onSnapshot(collection(db, "songs"), snap => {
       snap.docChanges().forEach(c => {
         if (c.type === "removed") {
@@ -561,16 +606,6 @@ onAuthStateChanged(auth, u => {
       });
       renderList();
     }, e => alert("Veri okunamadı: " + e.message));
-
-    unsubChords = onSnapshot(collection(db, "chord_pngs"), snap => {
-      snap.docChanges().forEach(c => {
-        const d = c.doc.data();
-        if (c.type === "removed") delete pngChordLib[d.name];
-        else if (d?.name && d?.dataUrl) pngChordLib[d.name] = d.dataUrl;
-      });
-      try { localStorage.pngChordLib = JSON.stringify(pngChordLib); } catch {}
-      renderChordDiagrams();
-    });
 
     unsubSettings = onSnapshot(doc(db, "meta", "studio"), snap => {
       if (!snap.exists()) return;
@@ -749,19 +784,17 @@ $("tagf").onclick = e => {
   renderList();
 };
 
-// --- ŞARKI GÖSTERİMİ & MASAÜSTÜ HTML ÇİFT SATIR BOŞLUĞU TEMİZLİĞİ ---
+// --- ŞARKI GÖSTERİMİ ---
 function normalizeNotepadHtml(raw) {
   if (!raw) return "";
   if (!/<(span|p|br|div|font)\b/i.test(raw)) return esc(raw);
-  // Masaüstü Qt HTML'inden gelen blok elementler arası gizli \n karakterlerini temizle ki ekstra boş satır oluşmasın
-  let h = raw
+  return raw
     .replace(/\r\n?/g, "\n")
     .replace(/>\s*\n\s*</g, "><")
     .replace(/<p[^>]*>\s*(<br\s*\/?>)?\s*<\/p>/gi, "<br>")
     .replace(/<div[^>]*>\s*(<br\s*\/?>)?\s*<\/div>/gi, "<br>")
     .replace(/<p[^>]*>/gi, "<div>")
     .replace(/<\/p>/gi, "</div>");
-  return h;
 }
 
 function rhyOpts(s) {
@@ -970,7 +1003,8 @@ function renderChordDiagrams(manualNotify = false) {
 }
 renderChordDiagrams();
 
-$("bSyncChords").onclick = () => {
+$("bSyncChords").onclick = async () => {
+  await fetchCloudPngChords();
   if (cur && songs[cur]?.hiddenChords?.length) {
     songs[cur].hiddenChords = [];
     queueSave();
@@ -978,7 +1012,6 @@ $("bSyncChords").onclick = () => {
   renderChordDiagrams(true);
 };
 
-// ŞARKIYA ELLE AKOR EKLEME PENCERESİ (KÜTÜPHANEDEN SEÇ VEYA YAZ)
 $("bAddCustomChord").onclick = () => {
   if (!cur) return alert("Önce soldan bir şarkı seçin.");
   const dlg = $("dlg");
@@ -1015,7 +1048,6 @@ $("bAddCustomChord").onclick = () => {
   });
 };
 
-// AKOR KARTI TIKLAMA (KALDIR / VARYASYON DEĞİŞTİR / ŞIK BÜYÜTME)
 $("chordGrid").onclick = e => {
   const delBtn = e.target.closest("[data-delch]");
   if (delBtn) {
@@ -1112,18 +1144,57 @@ $("tDn").onclick = () => transpose(-1);
 $("tUp").onclick = () => transpose(1);
 $("tRs").onclick = () => transpose(-off);
 
-// --- AKOR BOYA (B KISAYOLU) ---
+// --- AKOR BOYA (PC'DE 'B' TUŞU + TELEFON/TABLET'TE '🎨 BOYA' BUTONU) ---
+let savedPaintRange = null;
+let savedPaintWord = "";
+
+function captureEditorSelection() {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+  const txt = sel.toString().trim();
+  if (!txt) return;
+  const range = sel.getRangeAt(0);
+  if (ed.contains(range.commonAncestorContainer)) {
+    savedPaintRange = range.cloneRange();
+    savedPaintWord = txt;
+  }
+}
+
+document.addEventListener("selectionchange", () => {
+  if (redMode) captureEditorSelection();
+});
+ed.addEventListener("mouseup", captureEditorSelection);
+ed.addEventListener("touchend", () => setTimeout(captureEditorSelection, 40));
+
 $("bRedMode").onclick = () => {
   redMode = !redMode;
   $("bRedMode").classList.toggle("on", redMode);
-  $("bRedMode").textContent = redMode ? "🔴 Akor Boya (B): AÇIK" : "🔴 Akor Boya";
-  if (redMode) { ed.focus(); showToast("Akor Boya açık: Akoru seçip 'B' tuşuna basın"); }
+  $("bRedMode").textContent = redMode ? "🔴 Akor Boya: AÇIK" : "🔴 Akor Boya";
+  $("bPaintNow").style.display = redMode ? "inline-flex" : "none";
+  if (redMode) {
+    captureEditorSelection();
+    showToast("Akoru seçip '🎨 Boya' butonuna veya 'B' tuşuna basın");
+  } else {
+    savedPaintRange = null;
+    savedPaintWord = "";
+  }
 };
+
+$("bPaintNow").addEventListener("pointerdown", e => {
+  // Dokununca editör seçimi kaybolmadan önce yakala
+  e.preventDefault();
+  captureEditorSelection();
+  colorAllSelectedRed();
+});
 
 function colorAllSelectedRed() {
   const sel = window.getSelection();
-  const word = sel ? sel.toString().trim() : "";
-  if (!word) return;
+  const liveWord = sel ? sel.toString().trim() : "";
+  const word = liveWord || savedPaintWord;
+  if (!word) {
+    showToast("Önce boyanacak akoru metin içinden seçin");
+    return;
+  }
   const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const rx = new RegExp(`(?<![A-Za-z0-9#bçğıöşüÇĞİÖŞÜ])${escaped}(?![A-Za-z0-9#bçğıöşüÇĞİÖŞÜ])`, "g");
 
@@ -1134,10 +1205,12 @@ function colorAllSelectedRed() {
     if (!isRedEl(n.parentElement) && rx.test(n.nodeValue)) nodes.push(n);
     rx.lastIndex = 0;
   }
+  let count = 0;
   nodes.forEach(txtNode => {
     const frag = document.createDocumentFragment();
     let last = 0;
     txtNode.nodeValue.replace(rx, (match, offset) => {
+      count++;
       if (offset > last) frag.appendChild(document.createTextNode(txtNode.nodeValue.slice(last, offset)));
       const sp = document.createElement("span");
       sp.style.color = "#FF2A2A";
@@ -1148,10 +1221,12 @@ function colorAllSelectedRed() {
     if (last < txtNode.nodeValue.length) frag.appendChild(document.createTextNode(txtNode.nodeValue.slice(last)));
     txtNode.parentNode.replaceChild(frag, txtNode);
   });
-  sel.removeAllRanges();
+  if (sel) sel.removeAllRanges();
+  savedPaintRange = null;
+  savedPaintWord = "";
   upd("sozler", ed.innerHTML);
   renderChordDiagrams();
-  showToast(`"${word}" akorları kırmızıya boyandı`);
+  showToast(`"${word}" (${count} eşleşme) kırmızıya boyandı`);
 }
 
 // --- MİLİMETRİK AKOR HİZALAMA (.PY MANTIĞI & GHOST ÖNİZLEME) ---
@@ -1275,7 +1350,7 @@ ed.addEventListener("click", e => {
 ed.addEventListener("keydown", e => {
   if (e.key === "Escape" && alignSel) { clearAlignSel(); return; }
   if (redMode && e.key.toLowerCase() === "b" && !e.ctrlKey && !e.altKey) {
-    if (window.getSelection()?.toString().trim()) {
+    if (window.getSelection()?.toString().trim() || savedPaintWord) {
       e.preventDefault();
       colorAllSelectedRed();
       return;
