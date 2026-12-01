@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 
@@ -22,29 +22,29 @@
 <div id="app">
   <!-- ÜST ARAÇ ÇUBUĞU -->
   <header class="bar glass-bar" id="top">
-    <button id="bList" title="Repertuar Listesi Aç/Kapa">☰ Liste</button>
-    <button id="bScroll" title="Otomatik Kaydır (Space)">⬇️ Kaydır</button>
-    <div class="pill-group">
+    <button id="bList" data-tbtn="bList" title="Repertuar Listesi Aç/Kapa">☰ Liste</button>
+    <button id="bScroll" data-tbtn="bScroll" title="Otomatik Kaydır (Space)">⬇️ Kaydır</button>
+    <div id="gSpeed" class="pill-group" data-tbtn="gSpeed">
       <button id="bSlow" title="Yavaşlat (4)">−</button>
       <span id="spd" title="Kaydırma Hızı">⚡3</span>
       <button id="bFast" title="Hızlandır (6)">+</button>
     </div>
-    <div class="pill-group hide">
+    <div id="gTon" class="pill-group hide" data-tbtn="gTon">
       <button id="tDn" title="1 Yarım Ses Pesleştir (1)">♭ −1</button>
       <button id="tRs" title="Orijinal Tona Dön (2)">Ton: 0</button>
       <button id="tUp" title="1 Yarım Ses Tizleştir (3)">♯ +1</button>
     </div>
-    <button id="bRedMode" class="hide" title="Açıkken metin seçip 'B' tuşuna veya yanındaki '🎨 Boya' butonuna basınca tüm eşleşenleri kırmızı yapar">🔴 Akor Boya</button>
+    <button id="bRedMode" class="hide" data-tbtn="bRedMode" title="Açıkken metin seçip 'B' tuşuna veya '🎨 Boya' butonuna basınca tüm eşleşenleri kırmızı yapar">🔴 Akor Boya</button>
     <button id="bPaintNow" class="hide on" style="display:none" title="Seçili metni ve tüm eşleşenlerini kırmızıya boya">🎨 Boya</button>
-    <button id="bAlign" class="hide" title="Açıkken kırmızı akora tıkla, önizle ve istediğin yere ışınla (0)">🎯 Hizala</button>
-    <button id="bChordsPanel" class="hide on" title="Akorlar Paneli Aç/Kapa">🎹 Akorlar</button>
-    <button id="bTabPanel" class="hide on" title="Tab Paneli Aç/Kapa">🎼 Tab</button>
-    <button id="bChordLib" class="hide" title="PC'deki .png Akor Kütüphanesi">🎸 Kütüphane</button>
-    <button id="bStage" title="Sahne Modu (5)">🖥️ Sahne</button>
-    <button id="bBugs" class="hide" title="Hata Bildir &amp; Açık Hatalar Listesi">🐞 Hata Bildir</button>
-    <button id="bKey" class="hide" title="Klavye Kısayol Modu (Ctrl+K)">⌨️ Kısayol</button>
-    <button id="bViewMenu" title="Cihaz Görünümü Seç (Telefon / Tablet / PC)">👁️ Görünüm</button>
-    <button id="bMoreMenu" title="Punto, Tema, Defter, PDF ve Yedek Araçları">⋯ Daha Fazla</button>
+    <button id="bAlign" class="hide" data-tbtn="bAlign" title="Açıkken kırmızı akora tıkla, önizle ve istediğin yere ışınla (0)">🎯 Hizala</button>
+    <button id="bChordsPanel" class="hide on" data-tbtn="bChordsPanel" title="Akorlar Paneli Aç/Kapa">🎹 Akorlar</button>
+    <button id="bTabPanel" class="hide on" data-tbtn="bTabPanel" title="Tab Paneli Aç/Kapa">🎼 Tab</button>
+    <button id="bChordLib" class="hide" data-tbtn="bChordLib" title="PC'deki .png Akor Kütüphanesi">🎸 Kütüphane</button>
+    <button id="bStage" data-tbtn="bStage" title="Sahne Modu (5)">🖥️ Sahne</button>
+    <button id="bBugs" class="hide" data-tbtn="bBugs" title="Hata Bildir &amp; Açık Hatalar Listesi">🐞 Hata Bildir</button>
+    <button id="bKey" class="hide" data-tbtn="bKey" title="Klavye Kısayol Modu (Ctrl+K)">⌨️ Kısayol</button>
+    <button id="bViewMenu" data-tbtn="bViewMenu" title="Cihaz Görünümü Seç (Telefon / Tablet / PC)">👁️ Görünüm</button>
+    <button id="bMoreMenu" data-tbtn="bMoreMenu" title="Punto, Tema, Defter, Buton Düzeni ve Yedek">⋯ Daha Fazla</button>
     <button id="bHideTop" class="mini-btn" title="Üst Çubuğu Gizle">▲</button>
 
     <input id="file" type="file" accept=".json" hidden>
@@ -80,7 +80,7 @@
     <section id="centerPane">
       <div class="title-strip">
         <div id="title">REPERTUVAR SEÇİN</div>
-        <button id="bToggleSubHdr" class="mini-btn hide" title="Kapo / Ritim / Etiket Alanını Aç/Kapa">▾ Bilgi</button>
+        <button id="bToggleSubHdr" class="mini-btn hide" title="Kapo / Ritim / Sahne Kadrosu Alanını Aç/Kapa">▾ Bilgi</button>
       </div>
 
       <div id="subHeader">
@@ -158,6 +158,7 @@
       <button id="zIn" title="Yazıyı Büyüt">A+</button>
     </div>
   </div>
+  <button id="bToolbarCfg">🎛️ Üst Çubuk Sırala / Gizle</button>
   <button id="bFind">🔍 Bul / Değiştir / Boya</button>
   <button id="bNb">📒 Çalışma Defteri</button>
   <button id="bPdf">📄 Sadece Sözleri PDF Yap</button>
@@ -174,6 +175,6 @@
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=14"></script>
+<script type="module" src="app.js?v=15"></script>
 </body>
 </html>

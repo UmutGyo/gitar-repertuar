@@ -67,6 +67,138 @@ const SYS = new Set([
   "last_replace_color", "window_layout", "dialog_geometries", "button_orders"
 ]);
 
+// --- ÜST ÇUBUK BUTON SIRALAMA VE GİZLEME (CİHAZ BAZLI) ---
+const TOOLBAR_ITEMS = [
+  { id: "bList", label: "☰ Liste", locked: true },
+  { id: "bScroll", label: "⬇️ Kaydır" },
+  { id: "gSpeed", label: "⚡ Kaydırma Hızı (− / +)" },
+  { id: "gTon", label: "♭/♯ Transpoze (Ton)" },
+  { id: "bRedMode", label: "🔴 Akor Boya" },
+  { id: "bAlign", label: "🎯 Hizala" },
+  { id: "bChordsPanel", label: "🎹 Akorlar Paneli" },
+  { id: "bTabPanel", label: "🎼 Tab Paneli" },
+  { id: "bChordLib", label: "🎸 Kütüphane" },
+  { id: "bStage", label: "🖥️ Sahne Modu" },
+  { id: "bBugs", label: "🐞 Hata Bildir" },
+  { id: "bKey", label: "⌨️ Kısayol" },
+  { id: "bViewMenu", label: "👁️ Görünüm", locked: true },
+  { id: "bMoreMenu", label: "⋯ Daha Fazla", locked: true }
+];
+
+let toolbarPrefs = {};
+try { toolbarPrefs = JSON.parse(localStorage.toolbarPrefs || "{}") || {}; } catch {}
+
+function getDeviceToolbarCfg(mode = resolveViewMode()) {
+  const defOrder = TOOLBAR_ITEMS.map(x => x.id);
+  const saved = toolbarPrefs[mode] || {};
+  const order = Array.isArray(saved.order)
+    ? [...new Set([...saved.order.filter(id => defOrder.includes(id)), ...defOrder])]
+    : defOrder;
+  const hidden = Array.isArray(saved.hidden) ? saved.hidden : [];
+  return { order, hidden };
+}
+
+function applyToolbarConfig() {
+  const mode = resolveViewMode();
+  const { order, hidden } = getDeviceToolbarCfg(mode);
+  const hiddenSet = new Set(hidden);
+  const topBar = $("top");
+  const hideTopBtn = $("bHideTop");
+
+  order.forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    const itemMeta = TOOLBAR_ITEMS.find(x => x.id === id);
+    const isHidden = !itemMeta?.locked && hiddenSet.has(id);
+    el.classList.toggle("tbtn-hidden", isHidden);
+    topBar.insertBefore(el, hideTopBtn);
+    if (id === "bRedMode") {
+      topBar.insertBefore($("bPaintNow"), hideTopBtn);
+    }
+  });
+}
+
+$("bToolbarCfg").onclick = () => {
+  closeAllDropdowns();
+  const mode = resolveViewMode();
+  const modeTitle = { phone: "📱 Telefon", tablet: "📟 Tablet", pc: "🖥️ PC" }[mode];
+  const dlg = $("dlg");
+  dlg.dataset.mode = "tbcfg";
+
+  const renderCfg = () => {
+    const { order, hidden } = getDeviceToolbarCfg(mode);
+    const hiddenSet = new Set(hidden);
+
+    dlg.innerHTML = `
+      <div class="dh">
+        <span>🎛️ Üst Çubuk Düzeni (${modeTitle})</span>
+        <button onclick="this.closest('dialog').close()">✕</button>
+      </div>
+      <div style="padding:8px 12px;font-size:12px;opacity:.8;text-align:center;border-bottom:1px solid var(--bd)">
+        Butonların sırasını ▲/▼ ile değiştirin, görünmesini istemediklerinizin tikini kaldırın.
+      </div>
+      <div class="tbtn-cfg-list">
+        ${order.map((id, idx) => {
+          const meta = TOOLBAR_ITEMS.find(x => x.id === id);
+          if (!meta) return "";
+          const checked = !hiddenSet.has(id);
+          return `<div class="tbtn-cfg-row" data-tbid="${id}">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1">
+              <input type="checkbox" ${checked ? "checked" : ""} ${meta.locked ? "disabled" : ""}>
+              <span>${meta.label} ${meta.locked ? "<small style='opacity:.5'>(Sabit)</small>" : ""}</span>
+            </label>
+            <div style="display:flex;gap:4px">
+              <button class="mini-btn" data-tbact="up" ${idx === 0 ? "disabled" : ""}>▲</button>
+              <button class="mini-btn" data-tbact="dn" ${idx === order.length - 1 ? "disabled" : ""}>▼</button>
+            </div>
+          </div>`;
+        }).join("")}
+      </div>
+      <div class="bar dlg-footer-sticky">
+        <button id="tbReset">🔄 Varsayılana Dön</button>
+        <button class="on" onclick="this.closest('dialog').close()">Tamam</button>
+      </div>`;
+
+    dlg.querySelector(".tbtn-cfg-list").onclick = e => {
+      const row = e.target.closest(".tbtn-cfg-row");
+      if (!row) return;
+      const id = row.dataset.tbid;
+      const act = e.target.dataset.tbact;
+      const cfg = getDeviceToolbarCfg(mode);
+
+      if (e.target.type === "checkbox") {
+        const hSet = new Set(cfg.hidden);
+        if (e.target.checked) hSet.delete(id);
+        else hSet.add(id);
+        toolbarPrefs[mode] = { order: cfg.order, hidden: [...hSet] };
+        localStorage.toolbarPrefs = JSON.stringify(toolbarPrefs);
+        applyToolbarConfig();
+      } else if (act === "up" || act === "dn") {
+        const i = cfg.order.indexOf(id);
+        const target = act === "up" ? i - 1 : i + 1;
+        if (target >= 0 && target < cfg.order.length) {
+          [cfg.order[i], cfg.order[target]] = [cfg.order[target], cfg.order[i]];
+          toolbarPrefs[mode] = cfg;
+          localStorage.toolbarPrefs = JSON.stringify(toolbarPrefs);
+          applyToolbarConfig();
+          renderCfg();
+        }
+      }
+    };
+
+    $("tbReset").onclick = () => {
+      delete toolbarPrefs[mode];
+      localStorage.toolbarPrefs = JSON.stringify(toolbarPrefs);
+      applyToolbarConfig();
+      renderCfg();
+      showToast("Üst çubuk varsayılan düzene döndü");
+    };
+  };
+
+  renderCfg();
+  dlg.showModal();
+};
+
 // --- CİHAZ / GÖRÜNÜM MODU (TELEFON / TABLET / PC) ---
 let viewPref = localStorage.viewPref || "auto";
 
@@ -101,6 +233,7 @@ function applyViewMode(mode = viewPref) {
     tabOpen = true;
   }
   syncRightDockVisibility();
+  applyToolbarConfig();
 }
 
 window.addEventListener("resize", () => {
@@ -118,7 +251,7 @@ function toggleDropdown(btnEl, menuEl) {
   if (!wasOpen) {
     const r = btnEl.getBoundingClientRect();
     menuEl.style.top = Math.min(window.innerHeight - 120, r.bottom + 6) + "px";
-    const rightPos = Math.max(8, Math.min(window.innerWidth - 255, window.innerWidth - r.right));
+    const rightPos = Math.max(8, Math.min(window.innerWidth - 265, window.innerWidth - r.right));
     menuEl.style.right = rightPos + "px";
     menuEl.classList.add("open");
   }
@@ -371,9 +504,14 @@ function openChordLibraryModal() {
 }
 $("bChordLib").onclick = openChordLibraryModal;
 
-// --- HATA BİLDİRİM SİSTEMİ (SİLİNENE KADAR GÖRÜNÜR KALIR) ---
+// --- HATA BİLDİRİM SİSTEMİ (KALICI LOCALSTORAGE + BULUT SENKRON) ---
 let bugList = {};
+try { bugList = JSON.parse(localStorage.bugList || "{}") || {}; } catch {}
 let unsubBugs = null;
+
+function persistBugsLocal() {
+  try { localStorage.bugList = JSON.stringify(bugList); } catch {}
+}
 
 function updateBugButtonBadge() {
   const count = Object.keys(bugList).length;
@@ -383,6 +521,7 @@ function updateBugButtonBadge() {
   btn.style.borderColor = count > 0 ? "#f59e0b" : "";
   btn.style.color = count > 0 ? "#fbbf24" : "";
 }
+updateBugButtonBadge();
 
 function renderBugModalList() {
   const box = $("bugListContainer");
@@ -435,13 +574,16 @@ $("bBugs").onclick = () => {
       createdAt: Date.now()
     };
     bugList[id] = entry;
+    persistBugsLocal();
     updateBugButtonBadge();
     renderBugModalList();
     $("bugInp").value = "";
     if (auth.currentUser) {
-      await setDoc(doc(db, "bugs", id), entry).catch(e => alert("Hata kaydedilemedi: " + e.message));
+      await setDoc(doc(db, "bugs", id), entry).catch(e => {
+        console.warn("Bulut hata kaydı yazma yetkisi eksik olabilir:", e.message);
+      });
     }
-    showToast("Hata kaydedildi (silinene kadar listede kalacak)");
+    showToast("Hata kaydedildi (silinene kadar kalacak)");
   };
 
   $("bugListContainer").onclick = async e => {
@@ -450,6 +592,7 @@ $("bBugs").onclick = () => {
     const id = delBtn.dataset.delbug;
     if (!confirm("Bu hata kaydı silinsin mi?")) return;
     delete bugList[id];
+    persistBugsLocal();
     updateBugButtonBadge();
     renderBugModalList();
     if (auth.currentUser) {
@@ -492,9 +635,10 @@ const contrastFg = hex => {
   return (r * 299 + g * 587 + b * 114) / 1000 > 165 ? "#111827" : "#FFFFFF";
 };
 
-// --- SÖZLER & TAB PANELİ FONT BOYUTU VE YAKINLAŞTIRMA/UZAKLAŞTIRMA (PINCH & CTRL+WHEEL) ---
+// --- SÖZLER, TAB & ÇALIŞMA DEFTERİ FONT BOYUTU + CTRL+SCROLL / PINCH ZOOM ---
 let edSize = +localStorage.edSize || (innerWidth < 720 ? 14 : 16);
 let tabSize = +localStorage.tabSize || 14;
+let nbSize = +localStorage.nbSize || 14;
 
 function setEdSize(px) {
   edSize = Math.round(Math.max(8, Math.min(44, px)) * 10) / 10;
@@ -513,8 +657,17 @@ function setTabSize(px) {
   localStorage.tabSize = tabSize;
 }
 
+function setNbSize(px) {
+  nbSize = Math.round(Math.max(9, Math.min(36, px)) * 10) / 10;
+  document.documentElement.style.setProperty("--nb-size", nbSize + "px");
+  document.querySelectorAll(".nb-ed").forEach(el => { el.style.fontSize = nbSize + "px"; });
+  if ($("nbZVal")) $("nbZVal").textContent = Math.round(nbSize) + "px";
+  localStorage.nbSize = nbSize;
+}
+
 setEdSize(edSize);
 setTabSize(tabSize);
+setNbSize(nbSize);
 
 $("zOut").onclick = () => setEdSize(edSize - 1);
 $("zIn").onclick = () => setEdSize(edSize + 1);
@@ -555,6 +708,17 @@ function attachZoomGestures(targetEl, getSize, applySize) {
 
 attachZoomGestures(ed, () => edSize, setEdSize);
 attachZoomGestures(tabEl, () => tabSize, setTabSize);
+
+// --- EDITABLE / KEYBOARD LOCK SENKRONU ---
+function syncEditorEditableState() {
+  const locked = !cur || document.body.classList.contains("stage") || alignMode || keyMode;
+  ed.contentEditable = locked ? "false" : "true";
+  if (tabEl) tabEl.readOnly = Boolean(keyMode);
+  document.body.classList.toggle("key-locked", Boolean(keyMode));
+  if (keyMode && document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) === false) {
+    document.activeElement.blur?.();
+  }
+}
 
 // --- TÜM PENCERELER & BARLAR ---
 $("bHideTop").onclick = () => document.body.classList.add("top-hidden");
@@ -702,6 +866,7 @@ onAuthStateChanged(auth, async u => {
         if (c.type === "removed") delete bugList[c.doc.id];
         else bugList[c.doc.id] = c.doc.data();
       });
+      persistBugsLocal();
       updateBugButtonBadge();
       if ($("dlg").open && $("dlg").dataset.mode === "bugs") renderBugModalList();
     }, () => {});
@@ -896,7 +1061,7 @@ $("tagf").onclick = e => {
   renderList();
 };
 
-// --- ŞARKI GÖSTERİMİ ---
+// --- ŞARKI GÖSTERİMİ & MADDE MADDE SAHNE KADROSU BİLGİSİ ---
 function normalizeNotepadHtml(raw) {
   if (!raw) return "";
   if (!/<(span|p|br|div|font)\b/i.test(raw)) return esc(raw);
@@ -918,9 +1083,17 @@ function rhyOpts(s) {
 function updateBanner() {
   const s = songs[cur];
   if (!s) return;
-  const assigned = getLine(s).filter(r => r.person.trim()).map(r => `${r.icon} ${r.title}: <b>${esc(r.person)}</b>${r.cue ? ` [${esc(r.cue)}]` : ""}`);
-  $("stageBanner").innerHTML = `Kapo: <b>${esc(s.kapo || "Yok")}</b> &nbsp;•&nbsp; Ritim: <b>${esc(s.ritim || "4/4")}</b>` +
-    (assigned.length ? ` &nbsp;|&nbsp; ${assigned.join(" • ")}` : "");
+  const assigned = getLine(s).filter(r => r.person.trim());
+  const roleListHtml = assigned.length
+    ? `<div class="sb-role-list">${assigned.map(r => `<div class="sb-role-item">
+        <span class="sb-role-bullet">•</span>
+        <span>${r.icon} <b>${esc(r.title)}:</b> <b>${esc(r.person)}</b>${r.cue ? ` <span style="color:#F59E0B">[${esc(r.cue)}]</span>` : ""}${r.note ? ` <span style="color:#38BDF8">— ${esc(r.note)}</span>` : ""}</span>
+      </div>`).join("")}</div>`
+    : "";
+
+  $("stageBanner").innerHTML = `
+    <div class="sb-meta-row">Kapo: <b>${esc(s.kapo || "Yok")}</b> &nbsp;•&nbsp; Ritim: <b>${esc(s.ritim || "4/4")}</b></div>
+    ${roleListHtml}`;
 }
 
 function triggerSongFade() {
@@ -935,7 +1108,7 @@ function triggerSongFade() {
 function show(keep, animate = false) {
   const s = songs[cur];
   document.body.classList.toggle("has", !!s);
-  ed.contentEditable = !!s && !document.body.classList.contains("stage") && !alignMode;
+  syncEditorEditableState();
   $("title").textContent = s ? s.name.toUpperCase() : "REPERTUVAR SEÇİN";
   if (!s) { ed.innerHTML = ""; tabEl.value = ""; $("chordGrid").innerHTML = ""; return; }
 
@@ -1349,7 +1522,7 @@ $("bAlign").onclick = () => {
   clearAlignSel();
   $("bAlign").classList.toggle("on", alignMode);
   ed.classList.toggle("align-cursor", alignMode);
-  ed.contentEditable = !!cur && !document.body.classList.contains("stage") && !alignMode;
+  syncEditorEditableState();
   if (alignMode) showToast("Hizala açık: Kırmızı akora tıkla, sonra hedef yere tıkla");
 };
 
@@ -1587,11 +1760,114 @@ $("bListFont").onclick = () => {
   };
 };
 
-// --- ÇALIŞMA DEFTERİ ---
+// --- ÇALIŞMA DEFTERİ (SÜRÜKLENEBİLİR, KENARDAN/KÖŞEDEN BOYUTLANDIRILABİLİR & CTRL+SCROLL ZOOM) ---
+function setupFloatingNotebookDialog(dlg) {
+  dlg.classList.add("nb-floating");
+  let geom = {};
+  try { geom = JSON.parse(localStorage.nbGeom || "{}") || {}; } catch {}
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const w = Math.max(320, Math.min(vw * 0.96, geom.w || Math.min(880, vw * 0.92)));
+  const h = Math.max(300, Math.min(vh * 0.92, geom.h || Math.min(620, vh * 0.84)));
+  const left = Math.max(6, Math.min(vw - w - 6, geom.left ?? Math.round((vw - w) / 2)));
+  const top = Math.max(6, Math.min(vh - h - 6, geom.top ?? Math.round((vh - h) / 2)));
+
+  dlg.style.position = "fixed";
+  dlg.style.margin = "0";
+  dlg.style.width = w + "px";
+  dlg.style.height = h + "px";
+  dlg.style.left = left + "px";
+  dlg.style.top = top + "px";
+
+  const saveGeom = () => {
+    const r = dlg.getBoundingClientRect();
+    localStorage.nbGeom = JSON.stringify({
+      w: Math.round(r.width),
+      h: Math.round(r.height),
+      left: Math.round(r.left),
+      top: Math.round(r.top)
+    });
+  };
+
+  const hdr = dlg.querySelector(".dh");
+  if (hdr) {
+    hdr.addEventListener("pointerdown", e => {
+      if (e.target.closest("button")) return;
+      e.preventDefault();
+      hdr.setPointerCapture(e.pointerId);
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const r = dlg.getBoundingClientRect();
+      const origL = r.left;
+      const origT = r.top;
+
+      const onMove = ev => {
+        const nl = Math.max(4, Math.min(window.innerWidth - r.width - 4, origL + (ev.clientX - startX)));
+        const nt = Math.max(4, Math.min(window.innerHeight - 48, origT + (ev.clientY - startY)));
+        dlg.style.left = nl + "px";
+        dlg.style.top = nt + "px";
+      };
+      const onUp = () => {
+        hdr.removeEventListener("pointermove", onMove);
+        hdr.removeEventListener("pointerup", onUp);
+        saveGeom();
+      };
+      hdr.addEventListener("pointermove", onMove);
+      hdr.addEventListener("pointerup", onUp);
+    });
+  }
+
+  ["r-e", "r-s", "r-se"].forEach(cls => {
+    const handle = document.createElement("div");
+    handle.className = "nb-resizer " + cls;
+    dlg.appendChild(handle);
+    handle.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      handle.setPointerCapture(e.pointerId);
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const r = dlg.getBoundingClientRect();
+      const origW = r.width;
+      const origH = r.height;
+
+      const onMove = ev => {
+        if (cls.includes("e")) {
+          const nw = Math.max(320, Math.min(window.innerWidth - r.left - 4, origW + (ev.clientX - startX)));
+          dlg.style.width = nw + "px";
+        }
+        if (cls.includes("s")) {
+          const nh = Math.max(300, Math.min(window.innerHeight - r.top - 4, origH + (ev.clientY - startY)));
+          dlg.style.height = nh + "px";
+        }
+      };
+      const onUp = () => {
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        saveGeom();
+      };
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", onUp);
+    });
+  });
+}
+
+function resetDlgFloatingStyles(dlg) {
+  dlg.classList.remove("nb-floating");
+  dlg.style.position = "";
+  dlg.style.margin = "";
+  dlg.style.width = "";
+  dlg.style.height = "";
+  dlg.style.left = "";
+  dlg.style.top = "";
+}
+
 $("bNb").onclick = () => {
   closeAllDropdowns();
   const dlg = $("dlg");
   dlg.dataset.mode = "nb";
+
   const saveNbState = () => {
     const l = $("nbLeft"), r = $("nbRight");
     if (!l) return;
@@ -1610,11 +1886,16 @@ $("bNb").onclick = () => {
     const names = Object.keys(notebookRecords);
 
     dlg.innerHTML = `
-      <div class="dh">
+      <div class="dh" title="Taşımak için sürükleyin">
         <span>📒 Çalışma Defteri — [${esc(activeNbName)}]</span>
         <button id="nbClose">✕</button>
       </div>
       <div class="bar">
+        <div class="pill-group">
+          <button id="nbZOut" title="Yazıyı Küçült">A−</button>
+          <span id="nbZVal" title="Yazı Boyutu">${Math.round(nbSize)}px</span>
+          <button id="nbZIn" title="Yazıyı Büyüt">A+</button>
+        </div>
         <button id="nbTpl">+ Tab Şablonu</button>
         <button id="nbNum">🔢 Sırala</button>
         <button id="nbChk">☑️ Onay Kutusu</button>
@@ -1639,17 +1920,25 @@ $("bNb").onclick = () => {
         </div>
         <div class="nb-main">
           <div class="nb-pages">
-            <div id="nbLeft" class="nb-ed" contenteditable="true" data-ph="1. Sayfa — Notlarınızı buraya yazın...">${rec.left}</div>
+            <div id="nbLeft" class="nb-ed" contenteditable="true" data-ph="1. Sayfa — Notlarınızı buraya yazın (Ctrl+Tekerlek ile boyutlandırabilirsiniz)...">${rec.left}</div>
             <div id="nbRight" class="nb-ed" contenteditable="true" style="display:${rec.split ? "block" : "none"}" data-ph="2. Sayfa...">${rec.right}</div>
           </div>
         </div>
       </div>`;
+
+    setupFloatingNotebookDialog(dlg);
+    setNbSize(nbSize);
 
     let activePage = $("nbLeft");
     $("nbLeft").onfocus = () => activePage = $("nbLeft");
     $("nbRight").onfocus = () => activePage = $("nbRight");
     $("nbLeft").oninput = saveNbState;
     $("nbRight").oninput = saveNbState;
+
+    $("nbZOut").onclick = () => setNbSize(nbSize - 1);
+    $("nbZIn").onclick = () => setNbSize(nbSize + 1);
+    attachZoomGestures($("nbLeft"), () => nbSize, setNbSize);
+    attachZoomGestures($("nbRight"), () => nbSize, setNbSize);
 
     [$("nbLeft"), $("nbRight")].forEach(pg => {
       pg.addEventListener("click", () => {
@@ -1668,7 +1957,11 @@ $("bNb").onclick = () => {
       });
     });
 
-    $("nbClose").onclick = () => { saveNbState(); dlg.close(); };
+    $("nbClose").onclick = () => {
+      saveNbState();
+      resetDlgFloatingStyles(dlg);
+      dlg.close();
+    };
     $("nbSplit").onclick = () => {
       const on = $("nbSplit").classList.toggle("on");
       $("nbRight").style.display = on ? "block" : "none";
@@ -1745,6 +2038,7 @@ $("bNb").onclick = () => {
     };
   };
 
+  dlg.onclose = () => resetDlgFloatingStyles(dlg);
   renderNb();
   dlg.showModal();
 };
@@ -1814,7 +2108,7 @@ $("spd").addEventListener("wheel", e => { e.preventDefault(); setSpeed(speed + (
 function stage() {
   const on = document.body.classList.toggle("stage");
   $("bStage").classList.toggle("on", on);
-  ed.contentEditable = !!cur && !on && !alignMode;
+  syncEditorEditableState();
   showToast(on ? "Sahne Modu: AÇIK" : "Sahne Modu: KAPALI");
 }
 $("bStage").onclick = stage;
@@ -1830,8 +2124,17 @@ $("bKey").onclick = () => {
   keyMode = !keyMode;
   $("bKey").classList.toggle("on", keyMode);
   $("bKey").textContent = keyMode ? "⌨️ Kısayol: AÇIK" : "⌨️ Kısayol";
-  showToast(keyMode ? "Klavye Kısayolları Aktif" : "Klavye Kısayolları Kapalı");
+  syncEditorEditableState();
+  showToast(keyMode ? "Kısayol Modu AÇIK (Yazma kilitlendi, tüm tuşlar kısayol)" : "Kısayol Modu Kapalı");
 };
+
+// KISAYOL MODU AÇIKKEN HER TÜRLÜ YAZMA/DÜZENLEME EYLEMİNİ ENGELLE VE KISAYOLA ODAKLA
+ed.addEventListener("beforeinput", e => {
+  if (keyMode) e.preventDefault();
+});
+tabEl.addEventListener("beforeinput", e => {
+  if (keyMode) e.preventDefault();
+});
 
 document.addEventListener("keydown", e => {
   if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === "k") {
@@ -1839,7 +2142,12 @@ document.addEventListener("keydown", e => {
     $("bKey").click();
     return;
   }
-  if (!keyMode || e.ctrlKey || e.altKey || e.metaKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (!keyMode || e.ctrlKey || e.altKey || e.metaKey) return;
+  if ($("dlg").open) return;
+
+  const isSearchInput = e.target === $("q");
+  if (isSearchInput) return;
+
   const m = {
     " ": toggleScroll,
     ArrowUp: () => step(-1),
@@ -1856,8 +2164,16 @@ document.addEventListener("keydown", e => {
     r: () => { ed.scrollTop = 0; },
     R: () => { ed.scrollTop = 0; }
   }[e.key];
-  if (m) { e.preventDefault(); m(); }
-});
+
+  if (m) {
+    e.preventDefault();
+    e.stopPropagation();
+    m();
+  } else if (e.key.length === 1 || e.key === "Backspace" || e.key === "Delete" || e.key === "Enter") {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
 
 // --- JSON İÇE AKTAR / YEDEK / .PY BİRLEŞTİR ---
 $("bImp").onclick = () => { closeAllDropdowns(); $("file").click(); };
@@ -1951,7 +2267,7 @@ const dlg = $("dlg");
 function preview() {
   $("prev").innerHTML = roles
     .filter(r => r.title || r.person || r.note)
-    .map(r => `${r.icon} <b>${esc(r.title)}:</b> ${r.person ? `<b>${esc(r.person)}</b>` : "<i style='opacity:.6'>Atanmadı</i>"}${r.cue ? ` <span style="color:#F59E0B">[${esc(r.cue)}]</span>` : ""}${r.note ? ` — <span style="color:#38BDF8">${esc(r.note)}</span>` : ""}`)
+    .map(r => `• ${r.icon} <b>${esc(r.title)}:</b> ${r.person ? `<b>${esc(r.person)}</b>` : "<i style='opacity:.6'>Atanmadı</i>"}${r.cue ? ` <span style="color:#F59E0B">[${esc(r.cue)}]</span>` : ""}${r.note ? ` — <span style="color:#38BDF8">${esc(r.note)}</span>` : ""}`)
     .join("<br>") || "<i style='opacity:.6'>Henüz rol girilmedi...</i>";
 }
 
