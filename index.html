@@ -4,7 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="manifest" href="manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
 <body>
 
@@ -45,6 +49,7 @@
     <button id="bKey" class="hide" data-tbtn="bKey" title="Klavye Kısayol Modu (Ctrl+K)">⌨️ Kısayol</button>
     <button id="bViewMenu" data-tbtn="bViewMenu" title="Cihaz Görünümü Seç (Telefon / Tablet / PC)">👁️ Görünüm</button>
     <button id="bMoreMenu" data-tbtn="bMoreMenu" title="Punto, Tema, Defter, Buton Düzeni ve Yedek">⋯ Daha Fazla</button>
+    <button id="bFull" data-tbtn="bFull" title="Tam Ekran Aç/Kapa">⛶</button>
     <button id="bHideTop" class="mini-btn" title="Üst Çubuğu Gizle">▲</button>
 
     <input id="file" type="file" accept=".json" hidden>
@@ -175,6 +180,6 @@
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=15"></script>
+<script type="module" src="app.js?v=16"></script>
 </body>
 </html>

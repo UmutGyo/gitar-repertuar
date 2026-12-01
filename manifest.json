@@ -1,0 +1,8 @@
+{
+  "name": "Gitar Repertuar & Stüdyo",
+  "short_name": "Repertuar",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141418",
+  "theme_color": "#141418"
+}

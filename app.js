@@ -82,7 +82,8 @@ const TOOLBAR_ITEMS = [
   { id: "bBugs", label: "🐞 Hata Bildir" },
   { id: "bKey", label: "⌨️ Kısayol" },
   { id: "bViewMenu", label: "👁️ Görünüm", locked: true },
-  { id: "bMoreMenu", label: "⋯ Daha Fazla", locked: true }
+  { id: "bMoreMenu", label: "⋯ Daha Fazla", locked: true },
+  { id: "bFull", label: "⛶ Tam Ekran" }
 ];
 
 let toolbarPrefs = {};
@@ -2108,6 +2109,7 @@ $("spd").addEventListener("wheel", e => { e.preventDefault(); setSpeed(speed + (
 function stage() {
   const on = document.body.classList.toggle("stage");
   $("bStage").classList.toggle("on", on);
+  $("subHeader").classList.toggle("closed", on);
   syncEditorEditableState();
   showToast(on ? "Sahne Modu: AÇIK" : "Sahne Modu: KAPALI");
 }
@@ -2363,3 +2365,22 @@ $("bLine").onclick = () => {
   renderDlg();
   dlg.showModal();
 };
+
+// --- TAM EKRAN (TABLET / TELEFON / PC) ---
+$("bFull").onclick = async () => {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+      $("bFull").classList.add("on");
+    } else {
+      await document.exitFullscreen();
+      $("bFull").classList.remove("on");
+    }
+  } catch {
+    showToast("Tam ekran için tarayıcı menüsünden 'Ana ekrana ekle'yi kullanın");
+  }
+};
+
+document.addEventListener("fullscreenchange", () => {
+  $("bFull")?.classList.toggle("on", Boolean(document.fullscreenElement));
+});
