@@ -636,37 +636,26 @@ const contrastFg = hex => {
   return (r * 299 + g * 587 + b * 114) / 1000 > 165 ? "#111827" : "#FFFFFF";
 };
 
-// --- SÖZLER, TAB & ÇALIŞMA DEFTERİ FONT BOYUTU + ŞARKI & CİHAZ BAZLI KAYIT ---
-const DEFAULT_ED_SIZE = innerWidth < 720 ? 14 : 16;
-const DEFAULT_TAB_SIZE = 14;
-let songFonts = {};
-try { songFonts = JSON.parse(localStorage.songFonts || "{}") || {}; } catch {}
-
-let edSize = DEFAULT_ED_SIZE;
-let tabSize = DEFAULT_TAB_SIZE;
+// --- SÖZLER, TAB & ÇALIŞMA DEFTERİ FONT BOYUTU + CTRL+SCROLL / PINCH ZOOM ---
+let edSize = +localStorage.edSize || (innerWidth < 720 ? 14 : 16);
+let tabSize = +localStorage.tabSize || 14;
 let nbSize = +localStorage.nbSize || 14;
 
-function saveCurrentSongFont() {
-  if (!cur) return;
-  songFonts[cur] = { ed: edSize, tab: tabSize };
-  try { localStorage.songFonts = JSON.stringify(songFonts); } catch {}
-}
-
-function setEdSize(px, save = true) {
+function setEdSize(px) {
   edSize = Math.round(Math.max(8, Math.min(44, px)) * 10) / 10;
   document.documentElement.style.setProperty("--ed-size", edSize + "px");
   ed.style.fontSize = edSize + "px";
   ed.querySelectorAll("[style*='font-size']").forEach(el => { el.style.fontSize = ""; });
   if ($("zVal")) $("zVal").textContent = Math.round(edSize) + "px";
-  if (save) saveCurrentSongFont();
+  localStorage.edSize = edSize;
 }
 
-function setTabSize(px, save = true) {
+function setTabSize(px) {
   tabSize = Math.round(Math.max(8, Math.min(38, px)) * 10) / 10;
   document.documentElement.style.setProperty("--tab-size", tabSize + "px");
   if (tabEl) tabEl.style.fontSize = tabSize + "px";
   if ($("tabZVal")) $("tabZVal").textContent = Math.round(tabSize) + "px";
-  if (save) saveCurrentSongFont();
+  localStorage.tabSize = tabSize;
 }
 
 function setNbSize(px) {
@@ -677,8 +666,8 @@ function setNbSize(px) {
   localStorage.nbSize = nbSize;
 }
 
-setEdSize(edSize, false);
-setTabSize(tabSize, false);
+setEdSize(edSize);
+setTabSize(tabSize);
 setNbSize(nbSize);
 
 $("zOut").onclick = () => setEdSize(edSize - 1);
@@ -1122,14 +1111,7 @@ function show(keep, animate = false) {
   document.body.classList.toggle("has", !!s);
   syncEditorEditableState();
   $("title").textContent = s ? s.name.toUpperCase() : "REPERTUVAR SEÇİN";
-  if (!s) {
-    ed.innerHTML = "";
-    tabEl.value = "";
-    $("chordGrid").innerHTML = "";
-    setEdSize(DEFAULT_ED_SIZE, false);
-    setTabSize(DEFAULT_TAB_SIZE, false);
-    return;
-  }
+  if (!s) { ed.innerHTML = ""; tabEl.value = ""; $("chordGrid").innerHTML = ""; return; }
 
   rhyOpts(s);
   updLineBtn();
@@ -1145,14 +1127,9 @@ function show(keep, animate = false) {
     b.style.color = on ? contrastFg(TAGS[tn]) : TAGS[tn];
   });
 
-  const savedFont = songFonts[cur] || {};
-  const targetEd = savedFont.ed ?? DEFAULT_ED_SIZE;
-  const targetTab = savedFont.tab ?? DEFAULT_TAB_SIZE;
-
   const st = ed.scrollTop;
   ed.innerHTML = normalizeNotepadHtml(s.sozler || "");
-  setEdSize(targetEd, false);
-  setTabSize(targetTab, false);
+  setEdSize(edSize);
   tabEl.value = s.tab_not || "";
   if (keep) ed.scrollTop = st;
   else { ed.scrollTop = 0; off = 0; }
