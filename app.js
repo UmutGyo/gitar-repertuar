@@ -142,6 +142,7 @@ const TOOLBAR_ITEMS = [
   { id: "bChordsPanel", label: "🎹 Akorlar Paneli" },
   { id: "bTabPanel", label: "🎼 Tab Paneli" },
   { id: "bChordLib", label: "🎸 Kütüphane" },
+  { id: "bSpotify", label: "🎧 Spotify" },
   { id: "bStage", label: "🖥️ Sahne Modu" },
   { id: "bBugs", label: "🐞 Hata Bildir" },
   { id: "bKey", label: "⌨️ Kısayol" },
@@ -262,6 +263,276 @@ $("bToolbarCfg").onclick = () => {
 
   renderCfg();
   dlg.showModal();
+};
+
+// --- SPOTIFY ENTEGRASYONU (PKCE + ÇALMA LİSTESİ SENKRONİZASYONU) ---
+const SPOTIFY_CLIENT_ID = "BURAYA_SPOTIFY_CLIENT_ID_YAPISTIR";
+const SPOTIFY_REDIRECT_URI = window.location.origin + window.location.pathname;
+const SPOTIFY_SCOPES = "playlist-modify-public playlist-modify-private playlist-read-private user-read-private";
+
+let spotifyMeta = {
+  accessToken: localStorage.spAccessToken || "",
+  refreshToken: localStorage.spRefreshToken || "",
+  expiresAt: +localStorage.spExpiresAt || 0,
+  playlistId: localStorage.spPlaylistId || "",
+  playlistName: localStorage.spPlaylistName || "4 Duvar 1 Pencere — Repertuar"
+};
+
+function saveSpotifyState(toCloud = false) {
+  localStorage.spAccessToken = spotifyMeta.accessToken || "";
+  localStorage.spRefreshToken = spotifyMeta.refreshToken || "";
+  localStorage.spExpiresAt = String(spotifyMeta.expiresAt || 0);
+  localStorage.spPlaylistId = spotifyMeta.playlistId || "";
+  localStorage.spPlaylistName = spotifyMeta.playlistName || "4 Duvar 1 Pencere — Repertuar";
+  if (toCloud && auth.currentUser) {
+    setDoc(doc(db, "meta", "studio"), { spotify: spotifyMeta }, { merge: true }).catch(() => {});
+  }
+}
+
+function generateRandomString(len) {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const arr = crypto.getRandomValues(new Uint8Array(len));
+  return Array.from(arr, x => chars[x % chars.length]).join("");
+}
+
+async function sha256Base64Url(plain) {
+  const data = new TextEncoder().encode(plain);
+  const hash = await crypto.subtle.digest("SHA-256", data);
+  return btoa(String.fromCharCode(...new Uint8Array(hash)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+async function startSpotifyLogin() {
+  if (!SPOTIFY_CLIENT_ID || SPOTIFY_CLIENT_ID.startsWith("BURAYA_")) {
+    alert("Önce app.js içindeki SPOTIFY_CLIENT_ID alanına Spotify Developer Client ID değerini yazmalısın.");
+    return;
+  }
+  const verifier = generateRandomString(64);
+  const challenge = await sha256Base64Url(verifier);
+  sessionStorage.spCodeVerifier = verifier;
+
+  const params = new URLSearchParams({
+    client_id: SPOTIFY_CLIENT_ID,
+    response_type: "code",
+    redirect_uri: SPOTIFY_REDIRECT_URI,
+    code_challenge_method: "S256",
+    code_challenge: challenge,
+    scope: SPOTIFY_SCOPES
+  });
+  window.location.href = "https://accounts.spotify.com/authorize?" + params.toString();
+}
+
+async function handleSpotifyCallback() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get("code");
+  const verifier = sessionStorage.spCodeVerifier;
+  if (!code || !verifier) return;
+
+  window.history.replaceState({}, document.title, SPOTIFY_REDIRECT_URI);
+  sessionStorage.removeItem("spCodeVerifier");
+
+  try {
+    const res = await fetch("https://accounts.spotify.com/api/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: SPOTIFY_CLIENT_ID,
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: SPOTIFY_REDIRECT_URI,
+        code_verifier: verifier
+      })
+    });
+    const data = await res.json();
+    if (data.access_token) {
+      spotifyMeta.accessToken = data.access_token;
+      spotifyMeta.refreshToken = data.refresh_token || spotifyMeta.refreshToken;
+      spotifyMeta.expiresAt = Date.now() + (data.expires_in - 60) * 1000;
+      saveSpotifyState(true);
+      showToast("🎧 Spotify bağlantısı kuruldu!");
+    } else {
+      alert("Spotify giriş hatası: " + (data.error_description || data.error || "Bilinmeyen hata"));
+    }
+  } catch (e) {
+    alert("Spotify token alınamadı: " + e.message);
+  }
+}
+handleSpotifyCallback();
+
+async function getValidSpotifyToken() {
+  if (spotifyMeta.accessToken && Date.now() < spotifyMeta.expiresAt) {
+    return spotifyMeta.accessToken;
+  }
+  if (!spotifyMeta.refreshToken) return null;
+
+  try {
+    const res = await fetch("https://accounts.spotify.com/api/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: SPOTIFY_CLIENT_ID,
+        grant_type: "refresh_token",
+        refresh_token: spotifyMeta.refreshToken
+      })
+    });
+    const data = await res.json();
+    if (data.access_token) {
+      spotifyMeta.accessToken = data.access_token;
+      if (data.refresh_token) spotifyMeta.refreshToken = data.refresh_token;
+      spotifyMeta.expiresAt = Date.now() + (data.expires_in - 60) * 1000;
+      saveSpotifyState(true);
+      return spotifyMeta.accessToken;
+    }
+  } catch {}
+  return null;
+}
+
+async function spotifyApi(endpoint, method = "GET", body = null) {
+  const token = await getValidSpotifyToken();
+  if (!token) throw new Error("SPOTIFY_AUTH_REQUIRED");
+  const res = await fetch("https://api.spotify.com/v1" + endpoint, {
+    method,
+    headers: {
+      Authorization: "Bearer " + token,
+      ...(body ? { "Content-Type": "application/json" } : {})
+    },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  if (res.status === 204) return null;
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error?.message || `Spotify API Hatası (${res.status})`);
+  return json;
+}
+
+async function ensureSpotifyPlaylist() {
+  if (spotifyMeta.playlistId) {
+    try {
+      const pl = await spotifyApi(`/playlists/${spotifyMeta.playlistId}`);
+      if (pl && pl.id) return pl;
+    } catch {}
+  }
+  const me = await spotifyApi("/me");
+  const plName = $("spPlName")?.value.trim() || spotifyMeta.playlistName || "4 Duvar 1 Pencere — Repertuar";
+  const created = await spotifyApi(`/users/${encodeURIComponent(me.id)}/playlists`, "POST", {
+    name: plName,
+    description: "Gitar Repertuar & Stüdyo tarafından otomatik eşitlenen grup repertuvar listesi.",
+    public: false
+  });
+  spotifyMeta.playlistId = created.id;
+  spotifyMeta.playlistName = created.name;
+  saveSpotifyState(true);
+  return created;
+}
+
+async function getExistingPlaylistTrackUris(playlistId) {
+  const uris = new Set();
+  let nextUrl = `/playlists/${playlistId}/tracks?fields=items(track(uri)),next&limit=100`;
+  while (nextUrl) {
+    const endpoint = nextUrl.startsWith("https://") ? nextUrl.replace("https://api.spotify.com/v1", "") : nextUrl;
+    const data = await spotifyApi(endpoint);
+    (data.items || []).forEach(it => {
+      if (it?.track?.uri) uris.add(it.track.uri);
+    });
+    nextUrl = data.next;
+  }
+  return uris;
+}
+
+async function syncRepertoireToSpotify() {
+  const logEl = $("spSyncLog");
+  const btn = $("spDoSync");
+  const listSongs = sorted().map(([, s]) => s.name).filter(Boolean);
+  if (!listSongs.length) {
+    showToast("Repertuvarda aktarılacak şarkı yok");
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  if (logEl) logEl.innerHTML = "⏳ Spotify çalma listesi kontrol ediliyor...";
+
+  try {
+    const pl = await ensureSpotifyPlaylist();
+    const existingUris = await getExistingPlaylistTrackUris(pl.id);
+    const toAdd = [];
+    const notFound = [];
+
+    for (let i = 0; i < listSongs.length; i++) {
+      const rawName = listSongs[i];
+      if (logEl) logEl.innerHTML = `🔍 Aranıyor (${i + 1}/${listSongs.length}): <b>${esc(rawName)}</b>`;
+      const q = encodeURIComponent(rawName.replace(/\([^)]*\)/g, "").trim());
+      const res = await spotifyApi(`/search?q=${q}&type=track&limit=1`);
+      const track = res?.tracks?.items?.[0];
+      if (track?.uri) {
+        if (!existingUris.has(track.uri) && !toAdd.includes(track.uri)) {
+          toAdd.push(track.uri);
+        }
+      } else {
+        notFound.push(rawName);
+      }
+    }
+
+    for (let i = 0; i < toAdd.length; i += 100) {
+      await spotifyApi(`/playlists/${pl.id}/tracks`, "POST", {
+        uris: toAdd.slice(i, i + 100)
+      });
+    }
+
+    if (logEl) {
+      logEl.innerHTML = `
+        <div style="color:#22c55e;font-weight:700">✅ Eşitleme Tamamlandı!</div>
+        <div>• Çalma Listesi: <b>${esc(pl.name)}</b></div>
+        <div>• Yeni Eklenen: <b>${toAdd.length}</b> şarkı (Zaten listede olanlar atlandı)</div>
+        ${notFound.length ? `<div style="color:#f59e0b;margin-top:4px">⚠️ Spotify'da eşleşmeyenler (${notFound.length}): ${esc(notFound.join(", "))}</div>` : ""}
+        <div style="margin-top:8px"><a href="https://open.spotify.com/playlist/${pl.id}" target="_blank" rel="noopener" style="color:var(--ac);font-weight:700">🔗 Spotify'da Çalma Listesini Aç</a></div>`;
+    }
+    showToast(`${toAdd.length} yeni şarkı Spotify listesine eklendi!`);
+  } catch (e) {
+    if (e.message === "SPOTIFY_AUTH_REQUIRED") {
+      if (logEl) logEl.innerHTML = `<span style="color:#f87171">Oturum süresi doldu, lütfen yeniden Spotify'a bağlanın.</span>`;
+    } else if (logEl) {
+      logEl.innerHTML = `<span style="color:#f87171">Hata: ${esc(e.message)}</span>`;
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+$("bSpotify").onclick = async () => {
+  const dlg = $("dlg");
+  dlg.dataset.mode = "spotify";
+  const token = await getValidSpotifyToken();
+  const connected = Boolean(token);
+
+  dlg.innerHTML = `
+    <div class="dh">
+      <span>🎧 Spotify Repertuar Eşitleme</span>
+      <button onclick="this.closest('dialog').close()">✕</button>
+    </div>
+    <div style="padding:14px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:12px;opacity:.85;text-align:center">
+        Durum: ${connected ? '<b style="color:#22c55e">● Spotify Bağlı</b>' : '<b style="color:#f59e0b">● Bağlı Değil</b>'}
+      </div>
+      <label style="font-size:12px">Çalma Listesi Adı:</label>
+      <input id="spPlName" value="${esc(spotifyMeta.playlistName)}" placeholder="Örn: 4 Duvar 1 Pencere — Repertuar">
+      <div class="bar" style="border:none;padding:4px 0">
+        ${connected
+          ? `<button id="spDoSync" class="on">🔄 Repertuvarı (${Object.keys(songs).length} Şarkı) Eşitle</button>
+             <button id="spReconnect">🔑 Yeniden Bağlan</button>`
+          : `<button id="spConnect" class="on">🎧 Spotify ile Giriş Yap</button>`}
+      </div>
+      <div id="spSyncLog" style="font-size:12px;line-height:1.45;background:var(--inp);border:1px solid var(--bd);border-radius:8px;padding:10px">
+        ${spotifyMeta.playlistId
+          ? `Kayıtlı Liste ID: <code>${esc(spotifyMeta.playlistId)}</code> — <a href="https://open.spotify.com/playlist/${esc(spotifyMeta.playlistId)}" target="_blank" rel="noopener" style="color:var(--ac)">Listeyi Aç</a>`
+          : "Repertuvardaki tüm şarkıları tek tıkla Spotify çalma listesine aktarabilirsiniz."}
+      </div>
+    </div>`;
+
+  dlg.showModal();
+  if ($("spConnect")) $("spConnect").onclick = startSpotifyLogin;
+  if ($("spReconnect")) $("spReconnect").onclick = startSpotifyLogin;
+  if ($("spDoSync")) $("spDoSync").onclick = syncRepertoireToSpotify;
 };
 
 // --- CİHAZ / GÖRÜNÜM MODU (TELEFON / TABLET / PC) ---
@@ -974,6 +1245,10 @@ onAuthStateChanged(auth, async u => {
       if (d.notebookRecords && typeof d.notebookRecords === "object") {
         notebookRecords = d.notebookRecords;
         localStorage.nbRecords = JSON.stringify(notebookRecords);
+      }
+      if (d.spotify && typeof d.spotify === "object") {
+        spotifyMeta = { ...spotifyMeta, ...d.spotify };
+        saveSpotifyState(false);
       }
     });
   }
