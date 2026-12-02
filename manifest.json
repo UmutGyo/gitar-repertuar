@@ -1,8 +1,9 @@
 {
-  "name": "Gitar Repertuar & Stüdyo",
+  "name": "4 Duvar 1 Pencere — Repertuar",
   "short_name": "Repertuar",
-  "start_url": "/",
+  "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#141418",
-  "theme_color": "#141418"
+  "theme_color": "#141418",
+  "orientation": "any"
 }
