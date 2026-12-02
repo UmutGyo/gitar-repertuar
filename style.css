@@ -507,6 +507,43 @@ body.key-locked #tab {
   border-radius: 2px;
 }
 
+/* DOKUNMATİK YÜZER AKOR HİZALAMA KONTROL ÇUBUĞU */
+.align-float-bar {
+  display: none;
+  position: absolute;
+  z-index: 14;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  background: color-mix(in srgb, var(--sec) 96%, transparent);
+  border: 1px solid var(--ac);
+  border-radius: 10px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  user-select: none;
+  touch-action: manipulation;
+  animation: popIn 0.16s var(--ease);
+}
+.align-float-bar.show { display: inline-flex; }
+.align-float-bar button {
+  min-width: 38px;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 15px;
+  border-radius: 7px;
+  background: var(--inp);
+}
+.align-float-bar button:active {
+  background: var(--ac);
+  color: var(--acf);
+}
+.align-float-bar button#afClose {
+  min-width: 32px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
 #ghost {
   position: absolute;
   display: none;

@@ -25,6 +25,70 @@ function showToast(msg) {
   toastT = setTimeout(() => t.classList.remove("show"), 2200);
 }
 
+// --- EKRAN ZAMAN AŞIMI (WAKE LOCK: 30 - 60 DK) ---
+let wakeLockObj = null;
+let wakeExpireAt = 0;
+let wakeTimer = null;
+let screenTimeoutMin = +localStorage.screenTimeoutMin || 0;
+
+async function acquireScreenWakeLock() {
+  if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+  try {
+    wakeLockObj = await navigator.wakeLock.request("screen");
+    wakeLockObj.addEventListener("release", () => {
+      wakeLockObj = null;
+    });
+  } catch (e) {
+    console.warn("Wake Lock alınamadı:", e.message);
+  }
+}
+
+function releaseScreenWakeLock() {
+  clearTimeout(wakeTimer);
+  wakeTimer = null;
+  wakeExpireAt = 0;
+  if (wakeLockObj) {
+    wakeLockObj.release().catch(() => {});
+    wakeLockObj = null;
+  }
+}
+
+async function applyScreenTimeout(mins, silent = false) {
+  screenTimeoutMin = Math.max(0, Math.min(60, +mins || 0));
+  localStorage.screenTimeoutMin = screenTimeoutMin;
+  if ($("screenTimeout")) $("screenTimeout").value = String(screenTimeoutMin);
+
+  releaseScreenWakeLock();
+  if (screenTimeoutMin > 0) {
+    if (!("wakeLock" in navigator)) {
+      if (!silent) showToast("Bu tarayıcı ekran kilidi engelini desteklemiyor");
+      return;
+    }
+    const ms = screenTimeoutMin * 60 * 1000;
+    wakeExpireAt = Date.now() + ms;
+    await acquireScreenWakeLock();
+    wakeTimer = setTimeout(() => {
+      releaseScreenWakeLock();
+      showToast("Ekran açık tutma süresi doldu");
+    }, ms);
+    if (!silent) showToast(`Ekran ${screenTimeoutMin} dakika açık tutulacak`);
+  } else if (!silent) {
+    showToast("Ekran süresi cihaz ayarına döndü");
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && screenTimeoutMin > 0 && wakeExpireAt > Date.now()) {
+    acquireScreenWakeLock();
+  }
+});
+
+if ($("screenTimeout")) {
+  $("screenTimeout").value = String(screenTimeoutMin);
+  $("screenTimeout").onchange = e => applyScreenTimeout(+e.target.value, false);
+}
+if (screenTimeoutMin > 0) applyScreenTimeout(screenTimeoutMin, true);
+
 // --- 20 TEMA ---
 const THEMES = {
   "Dark":             ["#141418", "#1E1E24", "#F4F4F8", "#00ACC1", "#FFFFFF", "#3F3F4A", "#0B0B0E", "#2C2C36"],
@@ -614,6 +678,8 @@ let keyMode = false;
 let redMode = false;
 let alignMode = false;
 let alignSel = null;
+let alignHistory = [];
+let alignIsTouch = false;
 let chordsOpen = true;
 let tabOpen = true;
 let filters = new Set();
@@ -636,26 +702,38 @@ const contrastFg = hex => {
   return (r * 299 + g * 587 + b * 114) / 1000 > 165 ? "#111827" : "#FFFFFF";
 };
 
-// --- SÖZLER, TAB & ÇALIŞMA DEFTERİ FONT BOYUTU + CTRL+SCROLL / PINCH ZOOM ---
-let edSize = +localStorage.edSize || (innerWidth < 720 ? 14 : 16);
-let tabSize = +localStorage.tabSize || 14;
+// --- SÖZLER, TAB & ÇALIŞMA DEFTERİ FONT BOYUTU + ŞARKI & CİHAZ BAZLI KAYIT ---
+const DEFAULT_ED_SIZE = innerWidth < 720 ? 14 : 16;
+const DEFAULT_TAB_SIZE = 14;
+let songFonts = {};
+try { songFonts = JSON.parse(localStorage.songFonts || "{}") || {}; } catch {}
+
+let edSize = DEFAULT_ED_SIZE;
+let tabSize = DEFAULT_TAB_SIZE;
 let nbSize = +localStorage.nbSize || 14;
 
-function setEdSize(px) {
+function saveCurrentSongFont() {
+  if (!cur) return;
+  songFonts[cur] = { ed: edSize, tab: tabSize };
+  try { localStorage.songFonts = JSON.stringify(songFonts); } catch {}
+}
+
+function setEdSize(px, save = true) {
   edSize = Math.round(Math.max(8, Math.min(44, px)) * 10) / 10;
   document.documentElement.style.setProperty("--ed-size", edSize + "px");
   ed.style.fontSize = edSize + "px";
   ed.querySelectorAll("[style*='font-size']").forEach(el => { el.style.fontSize = ""; });
   if ($("zVal")) $("zVal").textContent = Math.round(edSize) + "px";
-  localStorage.edSize = edSize;
+  if (save) saveCurrentSongFont();
+  if (alignMode && alignSel && alignIsTouch) positionAlignFloat();
 }
 
-function setTabSize(px) {
+function setTabSize(px, save = true) {
   tabSize = Math.round(Math.max(8, Math.min(38, px)) * 10) / 10;
   document.documentElement.style.setProperty("--tab-size", tabSize + "px");
   if (tabEl) tabEl.style.fontSize = tabSize + "px";
   if ($("tabZVal")) $("tabZVal").textContent = Math.round(tabSize) + "px";
-  localStorage.tabSize = tabSize;
+  if (save) saveCurrentSongFont();
 }
 
 function setNbSize(px) {
@@ -666,8 +744,8 @@ function setNbSize(px) {
   localStorage.nbSize = nbSize;
 }
 
-setEdSize(edSize);
-setTabSize(tabSize);
+setEdSize(edSize, false);
+setTabSize(tabSize, false);
 setNbSize(nbSize);
 
 $("zOut").onclick = () => setEdSize(edSize - 1);
@@ -1014,6 +1092,7 @@ $("list").onclick = async e => {
     }
   } else {
     clearAlignSel();
+    alignHistory = [];
     cur = id;
     off = 0;
     show(false, true);
@@ -1033,6 +1112,7 @@ $("bAdd").onclick = async () => {
   };
   await setDoc(doc(db, "songs", id), songs[id]);
   cur = id;
+  alignHistory = [];
   show(false, true);
   renderList();
   closeSideDrawer();
@@ -1111,7 +1191,14 @@ function show(keep, animate = false) {
   document.body.classList.toggle("has", !!s);
   syncEditorEditableState();
   $("title").textContent = s ? s.name.toUpperCase() : "REPERTUVAR SEÇİN";
-  if (!s) { ed.innerHTML = ""; tabEl.value = ""; $("chordGrid").innerHTML = ""; return; }
+  if (!s) {
+    ed.innerHTML = "";
+    tabEl.value = "";
+    $("chordGrid").innerHTML = "";
+    setEdSize(DEFAULT_ED_SIZE, false);
+    setTabSize(DEFAULT_TAB_SIZE, false);
+    return;
+  }
 
   rhyOpts(s);
   updLineBtn();
@@ -1127,9 +1214,14 @@ function show(keep, animate = false) {
     b.style.color = on ? contrastFg(TAGS[tn]) : TAGS[tn];
   });
 
+  const savedFont = songFonts[cur] || {};
+  const targetEd = savedFont.ed ?? DEFAULT_ED_SIZE;
+  const targetTab = savedFont.tab ?? DEFAULT_TAB_SIZE;
+
   const st = ed.scrollTop;
   ed.innerHTML = normalizeNotepadHtml(s.sozler || "");
-  setEdSize(edSize);
+  setEdSize(targetEd, false);
+  setTabSize(targetTab, false);
   tabEl.value = s.tab_not || "";
   if (keep) ed.scrollTop = st;
   else { ed.scrollTop = 0; off = 0; }
@@ -1510,10 +1602,129 @@ function colorAllSelectedRed() {
   showToast(`"${word}" (${count} eşleşme) kırmızıya boyandı`);
 }
 
-// --- MİLİMETRİK AKOR HİZALAMA ---
+// --- MİLİMETRİK AKOR HİZALAMA (DOKUNMATİK YÜZER BAR + FARE/KALEM HASSAS + CTRL+Z GERİ AL) ---
+let lastPointerType = "mouse";
+ed.addEventListener("pointerdown", e => {
+  lastPointerType = e.pointerType || "mouse";
+}, true);
+
+function pushAlignHistory() {
+  alignHistory.push(ed.innerHTML);
+  if (alignHistory.length > 50) alignHistory.shift();
+}
+
+function undoAlign() {
+  if (!alignHistory.length) {
+    showToast("Geri alınacak hizalama adımı yok");
+    return false;
+  }
+  const prevHtml = alignHistory.pop();
+  clearAlignSel();
+  ed.innerHTML = prevHtml;
+  upd("sozler", ed.innerHTML);
+  showToast("Hizalama geri alındı");
+  return true;
+}
+
+function hideAlignFloat() {
+  $("alignFloat")?.classList.remove("show");
+}
+
+function positionAlignFloat() {
+  const bar = $("alignFloat");
+  if (!bar || !alignSel || !alignSel.el || !document.body.contains(alignSel.el)) {
+    hideAlignFloat();
+    return;
+  }
+  bar.classList.add("show");
+  const wrapRect = $("edWrap").getBoundingClientRect();
+  const elRect = alignSel.el.getBoundingClientRect();
+  const barW = bar.offsetWidth || 168;
+  const barH = bar.offsetHeight || 44;
+
+  let left = (elRect.left - wrapRect.left) + (elRect.width / 2) - (barW / 2);
+  left = Math.max(6, Math.min(wrapRect.width - barW - 6, left));
+
+  let top = (elRect.bottom - wrapRect.top) + 8;
+  if (top + barH > wrapRect.height - 6) {
+    top = Math.max(6, (elRect.top - wrapRect.top) - barH - 8);
+  }
+
+  bar.style.left = Math.round(left) + "px";
+  bar.style.top = Math.round(top) + "px";
+}
+
+function nudgeSelectedChord(dir, recordHistory = true) {
+  if (!alignSel || !alignSel.el || !document.body.contains(alignSel.el)) return;
+  const el = alignSel.el;
+  if (recordHistory) pushAlignHistory();
+
+  if (dir > 0) {
+    const prev = el.previousSibling;
+    if (prev && prev.nodeType === 3) prev.nodeValue += " ";
+    else el.parentNode.insertBefore(document.createTextNode(" "), el);
+
+    const next = el.nextSibling;
+    if (next && next.nodeType === 3 && next.nodeValue.startsWith(" ")) {
+      next.nodeValue = next.nodeValue.slice(1);
+    }
+  } else {
+    const prev = el.previousSibling;
+    if (prev && prev.nodeType === 3 && prev.nodeValue.length > 0) {
+      prev.nodeValue = prev.nodeValue.slice(0, -1);
+      const next = el.nextSibling;
+      if (next && next.nodeType === 3) next.nodeValue = " " + next.nodeValue;
+      else el.parentNode.insertBefore(document.createTextNode(" "), el.nextSibling);
+    }
+  }
+
+  upd("sozler", ed.innerHTML);
+  if (alignIsTouch) positionAlignFloat();
+}
+
+function attachRepeatNudge(btn, dir) {
+  if (!btn) return;
+  let holdT = null;
+  let repI = null;
+  const stop = () => {
+    clearTimeout(holdT);
+    clearInterval(repI);
+    holdT = null;
+    repI = null;
+  };
+  btn.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    e.stopPropagation();
+    nudgeSelectedChord(dir, true);
+    holdT = setTimeout(() => {
+      repI = setInterval(() => nudgeSelectedChord(dir, false), 75);
+    }, 340);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => btn.addEventListener(ev, stop));
+}
+
+attachRepeatNudge($("afLeft"), -1);
+attachRepeatNudge($("afRight"), 1);
+$("afUndo")?.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  e.stopPropagation();
+  undoAlign();
+});
+$("afClose")?.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  e.stopPropagation();
+  clearAlignSel();
+});
+
+ed.addEventListener("scroll", () => {
+  if (alignMode && alignSel && alignIsTouch) positionAlignFloat();
+});
+
 function clearAlignSel() {
   alignSel = null;
+  alignIsTouch = false;
   $("ghost").style.display = "none";
+  hideAlignFloat();
   ed.querySelectorAll(".align-selected").forEach(el => el.classList.remove("align-selected"));
   $("bAlign").textContent = alignMode ? "🎯 Hizala: AÇIK" : "🎯 Hizala";
 }
@@ -1521,10 +1732,11 @@ function clearAlignSel() {
 $("bAlign").onclick = () => {
   alignMode = !alignMode;
   clearAlignSel();
+  if (alignMode) alignHistory = [];
   $("bAlign").classList.toggle("on", alignMode);
   ed.classList.toggle("align-cursor", alignMode);
   syncEditorEditableState();
-  if (alignMode) showToast("Hizala açık: Kırmızı akora tıkla, sonra hedef yere tıkla");
+  if (alignMode) showToast("Hizala açık: Akora dokun/tıkla (Ctrl+Z ile geri al)");
 };
 
 function getCharMetrics() {
@@ -1542,7 +1754,7 @@ function getCharMetrics() {
 }
 
 function updateGhostPos(clientX, clientY) {
-  if (!alignMode || !alignSel) return;
+  if (!alignMode || !alignSel || alignIsTouch) return;
   const wrapRect = $("edWrap").getBoundingClientRect();
   const edStyle = getComputedStyle(ed);
   const padL = parseFloat(edStyle.paddingLeft) || 16;
@@ -1563,15 +1775,36 @@ function updateGhostPos(clientX, clientY) {
 }
 
 ed.addEventListener("pointermove", e => {
-  if (alignMode && alignSel) updateGhostPos(e.clientX, e.clientY);
+  if (alignMode && alignSel && e.pointerType !== "touch") {
+    updateGhostPos(e.clientX, e.clientY);
+  }
 });
 
 ed.addEventListener("click", e => {
   if (!alignMode || !cur) return;
+  const isTouch = lastPointerType === "touch";
   const targetSpan = e.target.closest("span, font");
+
+  // Parmakla dokunulduğunda: her zaman akor seç ve yüzer ◀ ▶ barını altında aç
+  if (isTouch) {
+    if (targetSpan && isRedEl(targetSpan)) {
+      clearAlignSel();
+      alignSel = { el: targetSpan, text: targetSpan.textContent.trim() };
+      alignIsTouch = true;
+      targetSpan.classList.add("align-selected");
+      $("bAlign").textContent = `🎯 Seçili: ${alignSel.text}`;
+      positionAlignFloat();
+    } else if (alignSel) {
+      clearAlignSel();
+    }
+    return;
+  }
+
+  // Fare veya Kalem (pen) ile tıklandığında: klasik önizlemeli ışınlama
   if (!alignSel) {
     if (targetSpan && isRedEl(targetSpan)) {
       alignSel = { el: targetSpan, text: targetSpan.textContent.trim() };
+      alignIsTouch = false;
       targetSpan.classList.add("align-selected");
       $("bAlign").textContent = `🎯 Taşı: ${alignSel.text}`;
       updateGhostPos(e.clientX, e.clientY);
@@ -1579,6 +1812,7 @@ ed.addEventListener("click", e => {
     return;
   }
 
+  pushAlignHistory();
   const { cw } = getCharMetrics();
   const edStyle = getComputedStyle(ed);
   const padL = parseFloat(edStyle.paddingLeft) || 16;
@@ -2119,7 +2353,13 @@ function step(d) {
   const l = sorted().map(x => x[0]);
   const i = l.indexOf(cur);
   const n = l[i + d];
-  if (n) { cur = n; show(false, true); renderList(); }
+  if (n) {
+    clearAlignSel();
+    alignHistory = [];
+    cur = n;
+    show(false, true);
+    renderList();
+  }
 }
 
 $("bKey").onclick = () => {
@@ -2139,6 +2379,14 @@ tabEl.addEventListener("beforeinput", e => {
 });
 
 document.addEventListener("keydown", e => {
+  if (alignMode && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z") {
+    if (!$("dlg").open) {
+      e.preventDefault();
+      e.stopPropagation();
+      undoAlign();
+      return;
+    }
+  }
   if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === "k") {
     e.preventDefault();
     $("bKey").click();

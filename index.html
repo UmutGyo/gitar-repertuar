@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="stylesheet" href="style.css?v=17">
   <link rel="manifest" href="manifest.json">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -107,6 +107,12 @@
       <div id="edWrap">
         <div id="ed" contenteditable="false" spellcheck="false" data-ph="☰ Liste&#10;Soldan bir şarkı seç ya da ＋ ile yeni şarkı ekle.&#10;&#10;İpuçları:&#10;• 🎸 Kütüphane butonundan PC'deki .png akor görsellerini topluca yükleyebilirsin&#10;• 👁️ Görünüm menüsünden Telefon / Tablet / PC düzenini seçebilirsin&#10;• 🎯 Hizala: Kırmızı akora tıkla ve istediğin harfin üstüne ışınla"></div>
         <div id="ghost"></div>
+        <div id="alignFloat" class="align-float-bar" role="toolbar" aria-label="Dokunmatik Akor Hizalama">
+          <button type="button" id="afLeft" title="1 karakter sola kaydır">◀</button>
+          <button type="button" id="afRight" title="1 karakter sağa kaydır">▶</button>
+          <button type="button" id="afUndo" title="Son hizalamayı geri al">↩️</button>
+          <button type="button" id="afClose" title="Seçimi bırak">✕</button>
+        </div>
       </div>
     </section>
 
@@ -163,6 +169,19 @@
       <button id="zIn" title="Yazıyı Büyüt">A+</button>
     </div>
   </div>
+  <div class="menu-row">
+    <span>☀️ Ekran Süresi:</span>
+    <select id="screenTimeout" title="Ekran Açık Kalma Süresi" style="flex:1">
+      <option value="0">Kapalı (Cihaz Ayarı)</option>
+      <option value="30">30 Dakika</option>
+      <option value="35">35 Dakika</option>
+      <option value="40">40 Dakika</option>
+      <option value="45">45 Dakika</option>
+      <option value="50">50 Dakika</option>
+      <option value="55">55 Dakika</option>
+      <option value="60">60 Dakika (1 Saat)</option>
+    </select>
+  </div>
   <button id="bToolbarCfg">🎛️ Üst Çubuk Sırala / Gizle</button>
   <button id="bFind">🔍 Bul / Değiştir / Boya</button>
   <button id="bNb">📒 Çalışma Defteri</button>
@@ -180,6 +199,6 @@
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>
