@@ -1679,7 +1679,6 @@ function nudgeSelectedChord(dir, recordHistory = true) {
   }
 
   upd("sozler", ed.innerHTML);
-  if (alignIsTouch) positionAlignFloat();
 }
 
 function attachRepeatNudge(btn, dir) {
