@@ -1602,7 +1602,7 @@ function colorAllSelectedRed() {
   showToast(`"${word}" (${count} eşleşme) kırmızıya boyandı`);
 }
 
-// --- MİLİMETRİK AKOR HİZALAMA (DOKUNMATİK YÜZER BAR + FARE/KALEM HASSAS + CTRL+Z GERİ AL) ---
+// --- MİLİMETRİK AKOR HİZALAMA (DOKUNMATİK SABİT YÜZER BAR + FARE/KALEM HASSAS + CTRL+Z GERİ AL) ---
 let lastPointerType = "mouse";
 ed.addEventListener("pointerdown", e => {
   lastPointerType = e.pointerType || "mouse";
@@ -1715,10 +1715,6 @@ $("afClose")?.addEventListener("pointerdown", e => {
   clearAlignSel();
 });
 
-ed.addEventListener("scroll", () => {
-  if (alignMode && alignSel && alignIsTouch) positionAlignFloat();
-});
-
 function clearAlignSel() {
   alignSel = null;
   alignIsTouch = false;
@@ -1784,7 +1780,7 @@ ed.addEventListener("click", e => {
   const isTouch = lastPointerType === "touch";
   const targetSpan = e.target.closest("span, font");
 
-  // Parmakla dokunulduğunda: her zaman akor seç ve yüzer ◀ ▶ barını altında aç
+  // Parmakla dokunulduğunda: akoru seç ve altında sabit yüzer ◀ ▶ barını aç
   if (isTouch) {
     if (targetSpan && isRedEl(targetSpan)) {
       clearAlignSel();
