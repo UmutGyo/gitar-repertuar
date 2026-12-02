@@ -266,7 +266,7 @@ $("bToolbarCfg").onclick = () => {
 };
 
 // --- SPOTIFY ENTEGRASYONU (PKCE + ÇALMA LİSTESİ SENKRONİZASYONU) ---
-const SPOTIFY_CLIENT_ID = "BURAYA_SPOTIFY_CLIENT_ID_YAPISTIR";
+const SPOTIFY_CLIENT_ID = "25114ccb416e4c9eb92bffe7840d4b27";
 const SPOTIFY_REDIRECT_URI = window.location.origin + window.location.pathname;
 const SPOTIFY_SCOPES = "playlist-modify-public playlist-modify-private playlist-read-private user-read-private";
 
