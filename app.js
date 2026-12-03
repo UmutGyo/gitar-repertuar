@@ -2632,3 +2632,315 @@ $("bFull").onclick = async () => {
 document.addEventListener("fullscreenchange", () => {
   $("bFull")?.classList.toggle("on", Boolean(document.fullscreenElement));
 });
+
+// --- SPOTIFY ÇALMA LİSTESİ ENTEGRASYONU (PKCE + DOĞRUDAN HEDEF LİSTE) ---
+const SPOTIFY_CLIENT_ID = "25114ccb416e4c9eb92bffe7840d4b27";
+const SPOTIFY_PLAYLIST_ID = "4CdILNt6bpJVk09SQ8uAVi";
+const SPOTIFY_REDIRECT_URI = `${window.location.origin}${window.location.pathname}`;
+const SPOTIFY_SCOPES = "playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private";
+
+let spToken = localStorage.spAccessToken || "";
+let spRefresh = localStorage.spRefreshToken || "";
+let spExpires = +localStorage.spExpiresAt || 0;
+let spLastError = "";
+
+function saveSpTokens(access, refresh, expiresIn) {
+  spToken = access || "";
+  if (refresh) spRefresh = refresh;
+  spExpires = expiresIn ? Date.now() + (expiresIn - 60) * 1000 : 0;
+  localStorage.spAccessToken = spToken;
+  localStorage.spRefreshToken = spRefresh;
+  localStorage.spExpiresAt = String(spExpires);
+}
+
+function clearSpTokens() {
+  spToken = "";
+  spRefresh = "";
+  spExpires = 0;
+  spLastError = "";
+  delete localStorage.spAccessToken;
+  delete localStorage.spRefreshToken;
+  delete localStorage.spExpiresAt;
+}
+
+function randomBase64Url(byteLen = 32) {
+  const arr = new Uint8Array(byteLen);
+  crypto.getRandomValues(arr);
+  return btoa(String.fromCharCode(...arr)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function sha256Base64Url(plain) {
+  const data = new TextEncoder().encode(plain);
+  const hash = await crypto.subtle.digest("SHA-256", data);
+  return btoa(String.fromCharCode(...new Uint8Array(hash))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function startSpotifyLogin() {
+  const verifier = randomBase64Url(48);
+  const state = randomBase64Url(16);
+  const challenge = await sha256Base64Url(verifier);
+  sessionStorage.spCodeVerifier = verifier;
+  sessionStorage.spOauthState = state;
+
+  const params = new URLSearchParams({
+    client_id: SPOTIFY_CLIENT_ID,
+    response_type: "code",
+    redirect_uri: SPOTIFY_REDIRECT_URI,
+    code_challenge_method: "S256",
+    code_challenge: challenge,
+    state,
+    scope: SPOTIFY_SCOPES
+  });
+  window.location.assign(`https://accounts.spotify.com/authorize?${params.toString()}`);
+}
+
+async function handleSpotifyCallback() {
+  const url = new URL(window.location.href);
+  const code = url.searchParams.get("code");
+  const err = url.searchParams.get("error");
+  const state = url.searchParams.get("state");
+  if (!code && !err) return false;
+
+  url.searchParams.delete("code");
+  url.searchParams.delete("error");
+  url.searchParams.delete("state");
+  window.history.replaceState({}, document.title, url.pathname + (url.search ? url.search : ""));
+
+  if (err) {
+    spLastError = `Spotify izin reddedildi veya hata döndü: ${err}`;
+    return true;
+  }
+  const savedState = sessionStorage.spOauthState;
+  const verifier = sessionStorage.spCodeVerifier;
+  if (!verifier || (savedState && state !== savedState)) {
+    spLastError = "Oturum doğrulama anahtarı eşleşmedi. Lütfen tekrar Giriş Yap butonuna basın.";
+    return true;
+  }
+
+  try {
+    const res = await fetch("https://accounts.spotify.com/api/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: SPOTIFY_CLIENT_ID,
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: SPOTIFY_REDIRECT_URI,
+        code_verifier: verifier
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) {
+      spLastError = `Token alınamadı (${res.status}): ${data.error_description || data.error || "Bilinmeyen hata"}`;
+      return true;
+    }
+    saveSpTokens(data.access_token, data.refresh_token, data.expires_in);
+    spLastError = "";
+    showToast("Spotify hesabı bağlandı!");
+  } catch (e) {
+    spLastError = `Ağ hatası: ${e.message}`;
+  }
+  return true;
+}
+
+async function ensureValidSpotifyToken() {
+  if (spToken && Date.now() < spExpires) return spToken;
+  if (!spRefresh) return "";
+  try {
+    const res = await fetch("https://accounts.spotify.com/api/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: SPOTIFY_CLIENT_ID,
+        grant_type: "refresh_token",
+        refresh_token: spRefresh
+      })
+    });
+    const data = await res.json();
+    if (res.ok && data.access_token) {
+      saveSpTokens(data.access_token, data.refresh_token || spRefresh, data.expires_in);
+      return spToken;
+    }
+  } catch {}
+  clearSpTokens();
+  return "";
+}
+
+async function spFetch(path, opts = {}) {
+  const tok = await ensureValidSpotifyToken();
+  if (!tok) throw new Error("Spotify oturumu kapalı. Lütfen yeniden giriş yapın.");
+  const res = await fetch(`https://api.spotify.com/v1${path}`, {
+    ...opts,
+    headers: {
+      Authorization: `Bearer ${tok}`,
+      "Content-Type": "application/json",
+      ...(opts.headers || {})
+    }
+  });
+  if (res.status === 401) {
+    clearSpTokens();
+    throw new Error("Spotify oturum süresi doldu. Lütfen tekrar giriş yapın.");
+  }
+  if (res.status === 403) {
+    throw new Error("403 Yetki Hatası: Spotify Developer Dashboard > User Management listesinde bu hesabın e-postası kayıtlı olmalı veya çalma listesi düzenleme yetkiniz olmalı.");
+  }
+  const text = await res.text();
+  const json = text ? JSON.parse(text) : {};
+  if (!res.ok) {
+    throw new Error(json?.error?.message || `Spotify API Hatası (${res.status})`);
+  }
+  return json;
+}
+
+function cleanSongQuery(rawName) {
+  return String(rawName || "")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/\s+-\s+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function syncRepertoireToPlaylist(logEl, syncBtn) {
+  const songList = sorted().map(([, s]) => s.name).filter(Boolean);
+  if (!songList.length) {
+    logEl.innerHTML = `<span style="color:#f59e0b">Repertuvarda eşitlenecek şarkı bulunamadı.</span>`;
+    return;
+  }
+
+  syncBtn.disabled = true;
+  syncBtn.textContent = "⏳ Eşitleniyor...";
+  spLastError = "";
+
+  try {
+    logEl.innerHTML = `<div>1/3 • Hedef çalma listesi kontrol ediliyor...</div>`;
+    const plMeta = await spFetch(`/playlists/${SPOTIFY_PLAYLIST_ID}?fields=name,external_urls`);
+    const existingUris = new Set();
+    let nextUrl = `/playlists/${SPOTIFY_PLAYLIST_ID}/tracks?fields=items(track(uri)),next&limit=100`;
+
+    while (nextUrl) {
+      const page = await spFetch(nextUrl.replace("https://api.spotify.com/v1", ""));
+      (page.items || []).forEach(it => {
+        if (it?.track?.uri) existingUris.add(it.track.uri);
+      });
+      nextUrl = page.next || null;
+    }
+
+    logEl.innerHTML = `<div>2/3 • Repertuvardaki ${songList.length} şarkı Spotify'da aranıyor...</div>`;
+    const toAddUris = [];
+    const notFound = [];
+    let alreadyCount = 0;
+
+    for (let i = 0; i < songList.length; i++) {
+      const title = songList[i];
+      const q = cleanSongQuery(title);
+      if (!q) continue;
+      if (i % 5 === 0) {
+        logEl.innerHTML = `<div>2/3 • Aranıyor (${i + 1}/${songList.length}): <b>${esc(title)}</b></div>`;
+      }
+      const searchRes = await spFetch(`/search?q=${encodeURIComponent(q)}&type=track&limit=1`);
+      const track = searchRes?.tracks?.items?.[0];
+      if (!track?.uri) {
+        notFound.push(title);
+      } else if (existingUris.has(track.uri) || toAddUris.includes(track.uri)) {
+        alreadyCount++;
+      } else {
+        toAddUris.push(track.uri);
+      }
+    }
+
+    if (toAddUris.length) {
+      logEl.innerHTML = `<div>3/3 • ${toAddUris.length} yeni şarkı <b>${esc(plMeta.name || "Çalma Listesi")}</b> listesine ekleniyor...</div>`;
+      for (let i = 0; i < toAddUris.length; i += 100) {
+        await spFetch(`/playlists/${SPOTIFY_PLAYLIST_ID}/tracks`, {
+          method: "POST",
+          body: JSON.stringify({ uris: toAddUris.slice(i, i + 100) })
+        });
+      }
+    }
+
+    const nfHtml = notFound.length
+      ? `<div style="margin-top:8px;padding:8px;border-radius:6px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);font-size:12px">
+          <b>Eşleşmeyenler (${notFound.length}):</b> ${notFound.map(esc).join(", ")}
+        </div>`
+      : "";
+
+    logEl.innerHTML = `
+      <div style="color:#22c55e;font-weight:600">✅ Eşitleme Tamamlandı! (${esc(plMeta.name || "Çalma Listesi")})</div>
+      <div style="font-size:12px;margin-top:4px;opacity:.9">
+        • Yeni eklenen: <b>${toAddUris.length}</b> şarkı<br>
+        • Listede zaten mevcut olan: <b>${alreadyCount}</b> şarkı
+      </div>
+      ${nfHtml}`;
+    showToast(`${toAddUris.length} yeni şarkı Spotify listesine eklendi`);
+  } catch (e) {
+    spLastError = e.message;
+    logEl.innerHTML = `<div style="color:#f87171;font-size:12px;line-height:1.45">❌ <b>Hata:</b> ${esc(e.message)}</div>`;
+  } finally {
+    syncBtn.disabled = false;
+    syncBtn.textContent = "🔄 Repertuvarı Listeye Aktar";
+  }
+}
+
+function openSpotifyModal() {
+  closeSideDrawer();
+  const dlg = $("dlg");
+  dlg.dataset.mode = "spotify";
+
+  const renderSpModal = () => {
+    const connected = Boolean(spToken && (Date.now() < spExpires || spRefresh));
+    const songCount = Object.keys(songs).length;
+    const plUrl = `https://open.spotify.com/playlist/${SPOTIFY_PLAYLIST_ID}`;
+
+    dlg.innerHTML = `
+      <div class="dh">
+        <span>🎧 Spotify Çalma Listesi Eşitleme</span>
+        <button onclick="this.closest('dialog').close()">✕</button>
+      </div>
+      <div style="padding:14px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--inp);font-size:13px">
+          <span>Durum: <b style="color:${connected ? "#22c55e" : "#f59e0b"}">${connected ? "● Spotify Bağlı" : "● Bağlı Değil"}</b></span>
+          <a href="${plUrl}" target="_blank" rel="noopener" style="color:#1DB954;text-decoration:none;font-weight:600">↗ Listeyi Aç</a>
+        </div>
+
+        <div style="font-size:12px;opacity:.85;line-height:1.45">
+          Repertuvarınızdaki <b>${songCount} şarkı</b> taranır ve hedef çalma listesinde henüz bulunmayan parçalar otomatik eklenir.
+        </div>
+
+        <div id="spLogBox" style="padding:10px;border:1px solid var(--bd);border-radius:8px;min-height:46px;font-size:12px;background:rgba(0,0,0,.15)">
+          ${spLastError
+            ? `<div style="color:#f87171;line-height:1.45">❌ <b>Hata:</b> ${esc(spLastError)}</div>`
+            : connected
+              ? `<span style="opacity:.8">Hazır. Eşitlemeyi başlatmak için aşağıdaki butona basın.</span>`
+              : `<span style="opacity:.8">Başlamak için Spotify hesabınızla giriş yapın.</span>`}
+        </div>
+
+        <div class="bar" style="border:none;padding:2px 0;gap:8px;flex-wrap:wrap">
+          ${connected
+            ? `<button id="spSyncGo" class="on" style="background:#1DB954;border-color:#1DB954;color:#081c0f;font-weight:700">🔄 Repertuvarı Listeye Aktar</button>
+               <button id="spLogout" class="danger">Çıkış Yap</button>`
+            : `<button id="spLoginGo" class="on" style="background:#1DB954;border-color:#1DB954;color:#081c0f;font-weight:700">🎧 Spotify ile Giriş Yap</button>`}
+        </div>
+      </div>`;
+
+    if ($("spLoginGo")) $("spLoginGo").onclick = startSpotifyLogin;
+    if ($("spLogout")) $("spLogout").onclick = () => {
+      clearSpTokens();
+      renderSpModal();
+      showToast("Spotify bağlantısı kesildi");
+    };
+    if ($("spSyncGo")) $("spSyncGo").onclick = () => syncRepertoireToPlaylist($("spLogBox"), $("spSyncGo"));
+  };
+
+  renderSpModal();
+  dlg.showModal();
+}
+
+$("bSpotify").onclick = openSpotifyModal;
+
+(async () => {
+  const returnedFromSpotify = await handleSpotifyCallback();
+  if (returnedFromSpotify) {
+    setTimeout(() => openSpotifyModal(), 250);
+  }
+})();
