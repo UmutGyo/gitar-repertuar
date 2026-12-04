@@ -137,6 +137,7 @@ const TOOLBAR_ITEMS = [
   { id: "bScroll", label: "⬇️ Kaydır" },
   { id: "gSpeed", label: "⚡ Kaydırma Hızı (− / +)" },
   { id: "gTon", label: "♭/♯ Transpoze (Ton)" },
+  { id: "bPaintSel", label: "🖌️ Seçiliyi Boya" },
   { id: "bRedMode", label: "🔴 Akor Boya" },
   { id: "bAlign", label: "🎯 Hizala" },
   { id: "bChordsPanel", label: "🎹 Akorlar Paneli" },
@@ -1114,7 +1115,6 @@ $("list").addEventListener("drop", async e => {
 
   const fKey = getActiveFilterKey();
   if (fKey) {
-    // Etiket filtresi aktifken: "Tümü" sıralamasına dokunmadan yalnızca bu filtrenin bağımsız sırasını güncelle
     const visibleIds = getVisibleListRows().map(([id]) => id);
     const from = visibleIds.indexOf(dragSrcId);
     const to = visibleIds.indexOf(target.dataset.id);
@@ -1129,7 +1129,6 @@ $("list").addEventListener("drop", async e => {
     return;
   }
 
-  // "Tümü" görünümündeyken: genel sıralamayı güncelle
   const orderedIds = sorted().map(([id]) => id);
   const from = orderedIds.indexOf(dragSrcId);
   const to = orderedIds.indexOf(target.dataset.id);
@@ -1596,25 +1595,78 @@ $("tDn").onclick = () => transpose(-1);
 $("tUp").onclick = () => transpose(1);
 $("tRs").onclick = () => transpose(-off);
 
-// --- AKOR BOYA ---
+// --- SEÇİLİ ALANI TEK TIKLA BOYA & TOPLU AKOR BOYA ---
 let savedPaintWord = "";
+let savedPaintRange = null;
 
 function captureEditorSelection() {
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0) return;
-  const txt = sel.toString().trim();
-  if (!txt) return;
   const range = sel.getRangeAt(0);
-  if (ed.contains(range.commonAncestorContainer)) {
-    savedPaintWord = txt;
+  if (ed.contains(range.commonAncestorContainer) && !range.collapsed) {
+    savedPaintRange = range.cloneRange();
+    const txt = sel.toString().trim();
+    if (txt) savedPaintWord = txt;
+    $("bPaintSel")?.classList.add("on");
   }
 }
 
 document.addEventListener("selectionchange", () => {
-  if (redMode) captureEditorSelection();
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    captureEditorSelection();
+  } else {
+    $("bPaintSel")?.classList.remove("on");
+  }
 });
 ed.addEventListener("mouseup", captureEditorSelection);
 ed.addEventListener("touchend", () => setTimeout(captureEditorSelection, 40));
+
+function paintOnlySelectedRange(color = "#FF2A2A") {
+  if (!cur) return false;
+  let range = null;
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    range = sel.getRangeAt(0).cloneRange();
+  } else if (savedPaintRange && !savedPaintRange.collapsed && ed.contains(savedPaintRange.commonAncestorContainer)) {
+    range = savedPaintRange.cloneRange();
+  }
+
+  if (!range) {
+    showToast("Önce editörde boyanacak yeri seçin");
+    return false;
+  }
+
+  const pickedText = range.toString();
+  if (!pickedText) return false;
+
+  const frag = range.extractContents();
+  frag.querySelectorAll("span, font").forEach(el => {
+    el.style.color = color;
+    if (el.tagName === "FONT") el.removeAttribute("color");
+  });
+
+  const sp = document.createElement("span");
+  sp.style.color = color;
+  sp.appendChild(frag);
+  range.insertNode(sp);
+
+  if (sel) sel.removeAllRanges();
+  savedPaintRange = null;
+  savedPaintWord = "";
+  $("bPaintSel")?.classList.remove("on");
+
+  upd("sozler", ed.innerHTML);
+  renderChordDiagrams();
+  showToast(`Seçili alan (${pickedText.trim() || "metin"}) boyandı`);
+  return true;
+}
+
+$("bPaintSel").addEventListener("pointerdown", e => {
+  e.preventDefault();
+  captureEditorSelection();
+  paintOnlySelectedRange("#FF2A2A");
+});
 
 $("bRedMode").onclick = () => {
   redMode = !redMode;
@@ -1671,6 +1723,8 @@ function colorAllSelectedRed() {
   });
   if (sel) sel.removeAllRanges();
   savedPaintWord = "";
+  savedPaintRange = null;
+  $("bPaintSel")?.classList.remove("on");
   upd("sozler", ed.innerHTML);
   renderChordDiagrams();
   showToast(`"${word}" (${count} eşleşme) kırmızıya boyandı`);
@@ -1754,7 +1808,6 @@ function nudgeSelectedChord(dir, recordHistory = true) {
   }
 
   upd("sozler", ed.innerHTML);
-  // Dokunmatik yüzer bar akorla birlikte hareket etmez, ilk açıldığı konumda sabit kalır
 }
 
 function attachRepeatNudge(btn, dir) {
@@ -1858,7 +1911,6 @@ ed.addEventListener("pointermove", e => {
 ed.addEventListener("click", e => {
   if (!alignMode || !cur) return;
 
-  // Kalem (pen) ve dokunmatik çift tıklama / mikro-sıçrama kaynaklı klonlamayı engelle
   const now = performance.now();
   if (now - lastAlignClickAt < 110) return;
   lastAlignClickAt = now;
@@ -1866,7 +1918,6 @@ ed.addEventListener("click", e => {
   const isTouch = lastPointerType === "touch";
   const targetSpan = e.target.closest("span, font");
 
-  // Parmakla dokunulduğunda: her zaman akor seç ve yüzer ◀ ▶ barını açıldığı konumda sabit aç
   if (isTouch) {
     if (targetSpan && isRedEl(targetSpan)) {
       clearAlignSel();
@@ -1881,7 +1932,6 @@ ed.addEventListener("click", e => {
     return;
   }
 
-  // Fare veya Kalem (pen) ile tıklandığında: klonlama korumalı atomik taşıma
   if (!alignSel) {
     if (targetSpan && isRedEl(targetSpan)) {
       alignSel = { el: targetSpan, text: targetSpan.textContent.trim() };
@@ -1900,7 +1950,6 @@ ed.addEventListener("click", e => {
     return;
   }
 
-  // Kalemle seçili akorun kendi üzerine tekrar dokunulursa klonlamadan seçimi bırak
   if (targetSpan === oldEl) {
     clearAlignSel();
     return;
@@ -1981,17 +2030,29 @@ ed.addEventListener("keydown", e => {
   }
 });
 
-// --- BUL & DEĞİŞTİR / TOPLU BOYA ---
+// --- BUL & DEĞİŞTİR / SEÇİLİ YERİ BOYA / TOPLU BOYA ---
 $("bFind").onclick = () => {
+  captureEditorSelection();
   closeAllDropdowns();
   if (!cur) return alert("Önce bir şarkı seçin.");
+
+  const hasSel = Boolean(
+    (savedPaintRange && !savedPaintRange.collapsed && ed.contains(savedPaintRange.commonAncestorContainer)) ||
+    (window.getSelection()?.rangeCount > 0 && !window.getSelection().isCollapsed && ed.contains(window.getSelection().getRangeAt(0).commonAncestorContainer))
+  );
+  const selPreview = hasSel ? (savedPaintWord || window.getSelection().toString().trim()).slice(0, 32) : "";
+
   const dlg = $("dlg");
   dlg.dataset.mode = "find";
   dlg.innerHTML = `
     <div class="dh"><span>🔍 Bul, Değiştir ve Renklendir</span><button onclick="this.closest('dialog').close()">✕</button></div>
     <div style="padding:14px;display:flex;flex-direction:column;gap:10px">
+      ${hasSel ? `<div style="padding:9px 10px;border:1px solid var(--ac);border-radius:8px;background:var(--inp);display:flex;flex-direction:column;gap:7px">
+        <div style="font-size:12px;opacity:.9;text-align:center">Seçili alan: <b>"${esc(selPreview)}"</b></div>
+        <button id="fPaintSelOnly" class="on" style="width:100%">🖌️ Sadece Seçili Metni Boya</button>
+      </div>` : ""}
       <label>Aranacak Kelime / Akor:</label>
-      <input id="fFind" placeholder="Örn: Am">
+      <input id="fFind" placeholder="Örn: Am" value="${esc(selPreview)}">
       <label><input type="checkbox" id="fCase" checked> Büyük/Küçük Harf Duyarlı</label>
       <label>Yeni Değer (Sadece boyamak için boş bırakın):</label>
       <input id="fRep" placeholder="Örn: Em">
@@ -2006,6 +2067,14 @@ $("bFind").onclick = () => {
       </div>
     </div>`;
   dlg.showModal();
+
+  if ($("fPaintSelOnly")) {
+    $("fPaintSelOnly").onclick = () => {
+      const colVal = $("fCol").value || "#FF2A2A";
+      if (paintOnlySelectedRange(colVal)) dlg.close();
+    };
+  }
+
   $("fApply").onclick = () => {
     const findTxt = $("fFind").value;
     if (!findTxt) return alert("Aranacak metni girin.");
@@ -2984,7 +3053,6 @@ function scoreSpotifyCandidate(parsed, track) {
     titleScore = (recall * 0.7) + (precision * 0.3);
   }
 
-  // Sanatçı adı repertuvarda belirtilmişse sanatçı uyumunu da puanla
   if (parsed.normArtist) {
     const aTokens = parsed.normArtist.split(" ").filter(Boolean);
     const aHits = aTokens.filter(tok => spArtistStr.includes(tok)).length;
@@ -3135,7 +3203,6 @@ async function syncRepertoireToPlaylist(logEl, syncBtn, rerenderFn) {
         logEl.innerHTML = `<div>2/3 • Aranıyor (${i + 1}/${songList.length}): <b>${esc(rawTitle)}</b></div>`;
       }
 
-      // Listede aynı şarkı adı (farklı sanatçı/cover dahi olsa) zaten varsa aramadan atla
       if (parsed.normTitle && (existingTitles.has(parsed.normTitle) || addedBaseTitles.has(parsed.normTitle))) {
         alreadyCount++;
         continue;
