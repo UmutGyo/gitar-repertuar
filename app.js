@@ -402,32 +402,57 @@ function initResizers() {
 }
 initResizers();
 
-// --- AKILLI BARELİ / PARANTEZLİ .PNG AKOR EŞLEŞTİRME & BULUT SENKRONU ---
+// --- AKILLI BARELİ / PARANTEZLİ & BEMOL-DİYEZ .PNG AKOR EŞLEŞTİRME & BULUT SENKRONU ---
 let pngChordLib = {};
 try { pngChordLib = JSON.parse(localStorage.pngChordLib || "{}") || {}; } catch {}
 let chordVariantIdx = {};
 
 const stripChordParens = name => String(name || "").replace(/\s*\([^)]*\)/g, "").trim();
 
+const ENHARMONIC_ROOTS = {
+  Db: "C#", Eb: "D#", Gb: "F#", Ab: "G#", Bb: "A#", Cb: "B", Fb: "E", "E#": "F", "B#": "C"
+};
+
+function toEnharmonicSharpChord(chordName) {
+  const raw = String(chordName || "").trim();
+  const parenMatch = raw.match(/^(.*?)(\s*\([^)]*\))?$/);
+  const core = (parenMatch ? parenMatch[1] : raw).trim();
+  const suffixParen = parenMatch && parenMatch[2] ? parenMatch[2] : "";
+  const m = core.match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/);
+  if (!m) return raw;
+  const r1 = ENHARMONIC_ROOTS[m[1]] || m[1];
+  const r2 = m[3] ? "/" + (ENHARMONIC_ROOTS[m[3]] || m[3]) : "";
+  return `${r1}${m[2]}${r2}${suffixParen}`;
+}
+
 function getMatchingPngEntries(chordName) {
   if (!chordName) return [];
-  const exactLow = chordName.trim().toLowerCase();
-  const baseLow = stripChordParens(chordName).toLowerCase();
+  const sharpEquivalent = toEnharmonicSharpChord(chordName);
+  const candidates = [...new Set([chordName.trim(), sharpEquivalent])];
+  const allKeys = Object.keys(pngChordLib);
 
-  const allKeys = Object.keys(pngChordLib).sort((a, b) => {
-    const al = a.toLowerCase(), bl = b.toLowerCase();
-    if (al === exactLow) return -1;
-    if (bl === exactLow) return 1;
-    return a.localeCompare(b, "tr");
-  });
+  for (const cand of candidates) {
+    const exactLow = cand.toLowerCase();
+    const baseLow = stripChordParens(cand).toLowerCase();
 
-  const exactMatches = allKeys.filter(k => k.toLowerCase() === exactLow);
-  if (exactMatches.length && !allKeys.some(k => k.toLowerCase() !== exactLow && stripChordParens(k).toLowerCase() === baseLow)) {
-    return exactMatches.map(k => ({ key: k, dataUrl: pngChordLib[k] }));
+    const sortedKeys = [...allKeys].sort((a, b) => {
+      const al = a.toLowerCase(), bl = b.toLowerCase();
+      if (al === exactLow) return -1;
+      if (bl === exactLow) return 1;
+      return a.localeCompare(b, "tr");
+    });
+
+    const exactMatches = sortedKeys.filter(k => k.toLowerCase() === exactLow);
+    if (exactMatches.length && !sortedKeys.some(k => k.toLowerCase() !== exactLow && stripChordParens(k).toLowerCase() === baseLow)) {
+      return exactMatches.map(k => ({ key: k, dataUrl: pngChordLib[k] }));
+    }
+
+    const baseMatches = sortedKeys.filter(k => stripChordParens(k).toLowerCase() === baseLow);
+    if (baseMatches.length) {
+      return baseMatches.map(k => ({ key: k, dataUrl: pngChordLib[k] }));
+    }
   }
-
-  const baseMatches = allKeys.filter(k => stripChordParens(k).toLowerCase() === baseLow);
-  return baseMatches.map(k => ({ key: k, dataUrl: pngChordLib[k] }));
+  return [];
 }
 
 function getSelectedPngForChord(chordName) {
@@ -683,6 +708,7 @@ let alignIsTouch = false;
 let chordsOpen = true;
 let tabOpen = true;
 let filters = new Set();
+let tagOrders = JSON.parse(localStorage.tagOrders || "null") || {};
 let unsubSongs = null;
 let unsubSettings = null;
 let unsubChords = null;
@@ -976,6 +1002,11 @@ onAuthStateChanged(auth, async u => {
         notebookRecords = d.notebookRecords;
         localStorage.nbRecords = JSON.stringify(notebookRecords);
       }
+      if (d.tagOrders && typeof d.tagOrders === "object") {
+        tagOrders = d.tagOrders;
+        localStorage.tagOrders = JSON.stringify(tagOrders);
+        renderList();
+      }
     });
   }
 });
@@ -983,8 +1014,9 @@ onAuthStateChanged(auth, async u => {
 function saveMetaToCloud() {
   localStorage.rhythms = JSON.stringify(customRhythms);
   localStorage.nbRecords = JSON.stringify(notebookRecords);
+  localStorage.tagOrders = JSON.stringify(tagOrders);
   if (auth.currentUser) {
-    setDoc(doc(db, "meta", "studio"), { rhythms: customRhythms, notebookRecords }, { merge: true }).catch(() => {});
+    setDoc(doc(db, "meta", "studio"), { rhythms: customRhythms, notebookRecords, tagOrders }, { merge: true }).catch(() => {});
   }
 }
 
@@ -1000,21 +1032,43 @@ function queueSave() {
 }
 function upd(f, v) { if (!cur) return; songs[cur][f] = v; queueSave(); }
 
-// --- SOL LİSTE ---
-const sorted = () => Object.entries(songs).sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0));
+// --- SOL LİSTE & BAĞIMSIZ ETİKET SETLIST SIRALAMASI ---
+const getActiveFilterKey = () => [...filters].sort().join("+");
+
+const sorted = (filterKey = "") => {
+  const entries = Object.entries(songs);
+  const customList = filterKey ? tagOrders[filterKey] : null;
+  if (!Array.isArray(customList) || !customList.length) {
+    return entries.sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0));
+  }
+  const posMap = new Map(customList.map((id, idx) => [id, idx]));
+  return entries.sort((a, b) => {
+    const ia = posMap.has(a[0]) ? posMap.get(a[0]) : Number.MAX_SAFE_INTEGER;
+    const ib = posMap.has(b[0]) ? posMap.get(b[0]) : Number.MAX_SAFE_INTEGER;
+    if (ia !== ib) return ia - ib;
+    return (a[1].order ?? 0) - (b[1].order ?? 0);
+  });
+};
+
 let dragSrcId = null;
+
+function getVisibleListRows() {
+  const q = $("q").value.toLowerCase();
+  const fKey = getActiveFilterKey();
+  return sorted(fKey).filter(([, s]) =>
+    (s.name || "").toLowerCase().includes(q) && [...filters].every(f => (s.tags || []).includes(f))
+  );
+}
 
 function renderList() {
   const q = $("q").value.toLowerCase();
-  const isFiltered = Boolean(q || filters.size);
+  const canDrag = !q;
   if (!Object.keys(songs).length) {
     $("list").innerHTML = '<div class="empty">Henüz şarkı yok.<br><b>⋯ Daha Fazla → JSON İçe Aktar</b> ile repertuarını yükle ya da <b>＋</b> ile yeni şarkı ekle.</div>';
     return;
   }
 
-  const rows = sorted().filter(([, s]) =>
-    (s.name || "").toLowerCase().includes(q) && [...filters].every(f => (s.tags || []).includes(f))
-  );
+  const rows = getVisibleListRows();
 
   $("list").innerHTML = rows.map(([id, s], idx) => {
     const dots = Object.entries(TAGS)
@@ -1022,7 +1076,7 @@ function renderList() {
       .map(([tn, col]) => `<span class="song-dot" title="${tn}" style="background:${col}"></span>`)
       .join("");
     const dotsHtml = dots ? `<span class="song-dots">${dots}</span>` : "";
-    return `<div class="song ${id === cur ? "sel" : ""}" data-id="${id}" draggable="${!isFiltered}">
+    return `<div class="song ${id === cur ? "sel" : ""}" data-id="${id}" draggable="${canDrag}">
       <div style="min-width:0;flex:1">
         <div class="song-title">${idx + 1}. ${esc(s.name)}</div>
         <div class="song-meta">${dotsHtml}<span>${esc(s.kapo || "Yok")} · ${esc(s.ritim || "4/4")}</span></div>
@@ -1038,7 +1092,7 @@ function renderList() {
 $("q").oninput = renderList;
 $("list").addEventListener("dragstart", e => {
   const el = e.target.closest(".song");
-  if (!el) return;
+  if (!el || $("q").value.trim()) return;
   dragSrcId = el.dataset.id;
   el.classList.add("dragging");
 });
@@ -1056,7 +1110,26 @@ $("list").addEventListener("dragover", e => {
 $("list").addEventListener("drop", async e => {
   e.preventDefault();
   const target = e.target.closest(".song");
-  if (!target || !dragSrcId || target.dataset.id === dragSrcId) return;
+  if (!target || !dragSrcId || target.dataset.id === dragSrcId || $("q").value.trim()) return;
+
+  const fKey = getActiveFilterKey();
+  if (fKey) {
+    // Etiket filtresi aktifken: "Tümü" sıralamasına dokunmadan yalnızca bu filtrenin bağımsız sırasını güncelle
+    const visibleIds = getVisibleListRows().map(([id]) => id);
+    const from = visibleIds.indexOf(dragSrcId);
+    const to = visibleIds.indexOf(target.dataset.id);
+    if (from < 0 || to < 0) return;
+    visibleIds.splice(to, 0, visibleIds.splice(from, 1)[0]);
+
+    const prevSaved = Array.isArray(tagOrders[fKey]) ? tagOrders[fKey].filter(id => songs[id] && !visibleIds.includes(id)) : [];
+    tagOrders[fKey] = [...visibleIds, ...prevSaved];
+    saveMetaToCloud();
+    renderList();
+    showToast(`${fKey.replace(/\+/g, " + ")} sırası kaydedildi`);
+    return;
+  }
+
+  // "Tümü" görünümündeyken: genel sıralamayı güncelle
   const orderedIds = sorted().map(([id]) => id);
   const from = orderedIds.indexOf(dragSrcId);
   const to = orderedIds.indexOf(target.dataset.id);
@@ -1070,7 +1143,7 @@ $("list").addEventListener("drop", async e => {
   });
   renderList();
   await batch.commit();
-  showToast("Sıralama güncellendi");
+  showToast("Genel sıralama güncellendi");
 });
 
 $("list").onclick = async e => {
@@ -1605,6 +1678,7 @@ function colorAllSelectedRed() {
 
 // --- MİLİMETRİK AKOR HİZALAMA (DOKUNMATİK YÜZER BAR + FARE/KALEM HASSAS + CTRL+Z GERİ AL) ---
 let lastPointerType = "mouse";
+let lastAlignClickAt = 0;
 ed.addEventListener("pointerdown", e => {
   lastPointerType = e.pointerType || "mouse";
 }, true);
@@ -1680,7 +1754,7 @@ function nudgeSelectedChord(dir, recordHistory = true) {
   }
 
   upd("sozler", ed.innerHTML);
-  if (alignIsTouch) positionAlignFloat();
+  // Dokunmatik yüzer bar akorla birlikte hareket etmez, ilk açıldığı konumda sabit kalır
 }
 
 function attachRepeatNudge(btn, dir) {
@@ -1783,10 +1857,16 @@ ed.addEventListener("pointermove", e => {
 
 ed.addEventListener("click", e => {
   if (!alignMode || !cur) return;
+
+  // Kalem (pen) ve dokunmatik çift tıklama / mikro-sıçrama kaynaklı klonlamayı engelle
+  const now = performance.now();
+  if (now - lastAlignClickAt < 110) return;
+  lastAlignClickAt = now;
+
   const isTouch = lastPointerType === "touch";
   const targetSpan = e.target.closest("span, font");
 
-  // Parmakla dokunulduğunda: her zaman akor seç ve yüzer ◀ ▶ barını altında aç
+  // Parmakla dokunulduğunda: her zaman akor seç ve yüzer ◀ ▶ barını açıldığı konumda sabit aç
   if (isTouch) {
     if (targetSpan && isRedEl(targetSpan)) {
       clearAlignSel();
@@ -1801,7 +1881,7 @@ ed.addEventListener("click", e => {
     return;
   }
 
-  // Fare veya Kalem (pen) ile tıklandığında: klasik önizlemeli ışınlama
+  // Fare veya Kalem (pen) ile tıklandığında: klonlama korumalı atomik taşıma
   if (!alignSel) {
     if (targetSpan && isRedEl(targetSpan)) {
       alignSel = { el: targetSpan, text: targetSpan.textContent.trim() };
@@ -1810,6 +1890,19 @@ ed.addEventListener("click", e => {
       $("bAlign").textContent = `🎯 Taşı: ${alignSel.text}`;
       updateGhostPos(e.clientX, e.clientY);
     }
+    return;
+  }
+
+  const oldEl = alignSel.el;
+  const chordText = alignSel.text;
+  if (!oldEl || !oldEl.parentNode || !ed.contains(oldEl)) {
+    clearAlignSel();
+    return;
+  }
+
+  // Kalemle seçili akorun kendi üzerine tekrar dokunulursa klonlamadan seçimi bırak
+  if (targetSpan === oldEl) {
+    clearAlignSel();
     return;
   }
 
@@ -1826,10 +1919,9 @@ ed.addEventListener("click", e => {
     targetLineEl = targetLineEl.parentElement;
   }
 
-  const chordText = alignSel.text;
-  const oldEl = alignSel.el;
   const placeholder = document.createTextNode(" ".repeat(chordText.length));
   oldEl.parentNode.replaceChild(placeholder, oldEl);
+  oldEl.remove();
   clearAlignSel();
 
   const newSpan = document.createElement("span");
@@ -1846,7 +1938,7 @@ ed.addEventListener("click", e => {
     if (clickCol >= plain.length) {
       targetLineEl.appendChild(document.createTextNode(" ".repeat(clickCol - plain.length)));
       targetLineEl.appendChild(newSpan);
-    } else if (range && range.startContainer.nodeType === 3) {
+    } else if (range && range.startContainer.nodeType === 3 && document.contains(range.startContainer)) {
       const tn = range.startContainer;
       const offIdx = range.startOffset;
       const before = tn.nodeValue.slice(0, offIdx);
@@ -2351,7 +2443,7 @@ function stage() {
 $("bStage").onclick = stage;
 
 function step(d) {
-  const l = sorted().map(x => x[0]);
+  const l = getVisibleListRows().map(x => x[0]);
   const i = l.indexOf(cur);
   const n = l[i + d];
   if (n) {
@@ -2371,7 +2463,6 @@ $("bKey").onclick = () => {
   showToast(keyMode ? "Kısayol Modu AÇIK (Yazma kilitlendi, tüm tuşlar kısayol)" : "Kısayol Modu Kapalı");
 };
 
-// KISAYOL MODU AÇIKKEN HER TÜRLÜ YAZMA/DÜZENLEME EYLEMİNİ ENGELLE VE KISAYOLA ODAKLA
 ed.addEventListener("beforeinput", e => {
   if (keyMode) e.preventDefault();
 });
@@ -2634,7 +2725,7 @@ document.addEventListener("fullscreenchange", () => {
   $("bFull")?.classList.toggle("on", Boolean(document.fullscreenElement));
 });
 
-// --- SPOTIFY ÇALMA LİSTESİ ENTEGRASYONU (PKCE + 2026 /items & /tracks DESTEĞİ) ---
+// --- SPOTIFY ÇALMA LİSTESİ ENTEGRASYONU (PKCE + AKILLI EŞLEŞME & COVER KORUMASI) ---
 const SPOTIFY_CLIENT_ID = "25114ccb416e4c9eb92bffe7840d4b27";
 const DEFAULT_SPOTIFY_PLAYLIST_ID = "4CdILNt6bpJVk09SQ8uAVi";
 const SPOTIFY_REDIRECT_URI = `${window.location.origin}${window.location.pathname}`;
@@ -2803,6 +2894,62 @@ async function spFetch(path, opts = {}) {
   return json;
 }
 
+const STAGE_NOTE_RX = /^(kapo|capo|solo|akustik|acoustic|ritim|arpej|tab|riff|prova|sahne|ton|transpoze|intro|nakarat|canli|live|remaster|versiyon|version|\d+\.\s*perde|\d+)$/i;
+
+function normalizeTrText(str) {
+  return String(str || "")
+    .replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase()
+    .replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ş/g, "s")
+    .replace(/ı/g, "i").replace(/ö/g, "o").replace(/ç/g, "c")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeTrackBaseTitle(title) {
+  const stripped = String(title || "")
+    .replace(/\s*[-–—]\s*(live|canlı|akustik|acoustic|remaster.*|radio edit|demo|instrumental|enstrümantal).*$/i, "")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\[[^\]]*\]/g, " ");
+  return normalizeTrText(stripped);
+}
+
+function parseRepertoireEntry(rawName) {
+  const raw = String(rawName || "").trim();
+  const parenNotes = [];
+  const mainWithoutBrackets = raw
+    .replace(/\(([^)]+)\)/g, (_, inner) => {
+      const cleanedInner = inner.trim();
+      if (cleanedInner && !STAGE_NOTE_RX.test(cleanedInner)) parenNotes.push(cleanedInner);
+      return " ";
+    })
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  let titlePart = mainWithoutBrackets;
+  let artistPart = parenNotes.join(" ").trim();
+
+  const dashSplit = mainWithoutBrackets.split(/\s+[-–—]\s+/);
+  if (dashSplit.length >= 2) {
+    if (!artistPart) {
+      artistPart = dashSplit[0].trim();
+      titlePart = dashSplit.slice(1).join(" ").trim();
+    } else {
+      titlePart = dashSplit.join(" ").trim();
+    }
+  }
+
+  const query = [titlePart, artistPart].filter(Boolean).join(" ").trim() || cleanSongQuery(raw);
+  return {
+    raw,
+    query,
+    normTitle: normalizeTrText(titlePart),
+    normArtist: normalizeTrText(artistPart),
+    normFull: normalizeTrText([titlePart, artistPart].filter(Boolean).join(" "))
+  };
+}
+
 function cleanSongQuery(rawName) {
   return String(rawName || "")
     .replace(/\([^)]*\)/g, " ")
@@ -2812,8 +2959,60 @@ function cleanSongQuery(rawName) {
     .trim();
 }
 
-async function fetchExistingPlaylistUris(playlistId) {
+function scoreSpotifyCandidate(parsed, track) {
+  if (!track || !track.name) return 0;
+  const spTitle = normalizeTrackBaseTitle(track.name);
+  const spFullTitle = normalizeTrText(track.name);
+  const spArtists = (track.artists || []).map(a => normalizeTrText(a.name)).filter(Boolean);
+  const spArtistStr = spArtists.join(" ");
+
+  if (!parsed.normTitle || !spTitle) return 0;
+
+  let titleScore = 0;
+  if (spTitle === parsed.normTitle || spFullTitle === parsed.normTitle) {
+    titleScore = 1.0;
+  } else if (spTitle.startsWith(parsed.normTitle) || parsed.normTitle.startsWith(spTitle)) {
+    const minLen = Math.min(spTitle.length, parsed.normTitle.length);
+    const maxLen = Math.max(spTitle.length, parsed.normTitle.length);
+    titleScore = minLen / maxLen >= 0.65 ? 0.88 : 0.55;
+  } else {
+    const qTokens = parsed.normTitle.split(" ").filter(Boolean);
+    const tTokens = new Set(spTitle.split(" ").filter(Boolean));
+    const hits = qTokens.filter(tok => tTokens.has(tok)).length;
+    const recall = hits / qTokens.length;
+    const precision = hits / Math.max(1, tTokens.size);
+    titleScore = (recall * 0.7) + (precision * 0.3);
+  }
+
+  // Sanatçı adı repertuvarda belirtilmişse sanatçı uyumunu da puanla
+  if (parsed.normArtist) {
+    const aTokens = parsed.normArtist.split(" ").filter(Boolean);
+    const aHits = aTokens.filter(tok => spArtistStr.includes(tok)).length;
+    const artistScore = aHits / Math.max(1, aTokens.length);
+    if (artistScore === 0) return titleScore * 0.55;
+    return (titleScore * 0.72) + (artistScore * 0.28);
+  }
+
+  return titleScore;
+}
+
+function pickBestSpotifyTrack(parsed, items) {
+  let bestTrack = null;
+  let bestScore = 0;
+  for (const trk of items || []) {
+    const sc = scoreSpotifyCandidate(parsed, trk);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestTrack = trk;
+    }
+  }
+  const threshold = parsed.normArtist ? 0.68 : 0.72;
+  return bestScore >= threshold ? bestTrack : null;
+}
+
+async function fetchExistingPlaylistState(playlistId) {
   const existingUris = new Set();
+  const existingTitles = new Set();
   const endpoints = [
     `/playlists/${playlistId}/items?limit=100`,
     `/playlists/${playlistId}/tracks?limit=100`
@@ -2825,12 +3024,15 @@ async function fetchExistingPlaylistUris(playlistId) {
       while (nextUrl) {
         const page = await spFetch(nextUrl.replace("https://api.spotify.com/v1", ""));
         (page.items || []).forEach(it => {
-          const uri = it?.item?.uri || it?.track?.uri;
+          const trackObj = it?.item || it?.track;
+          const uri = trackObj?.uri;
           if (uri) existingUris.add(uri);
+          const baseTitle = normalizeTrackBaseTitle(trackObj?.name);
+          if (baseTitle) existingTitles.add(baseTitle);
         });
         nextUrl = page.next || null;
       }
-      return existingUris;
+      return { existingUris, existingTitles };
     } catch (e) {
       lastErr = e;
       if (e.status !== 403 && e.status !== 404) throw e;
@@ -2916,28 +3118,49 @@ async function syncRepertoireToPlaylist(logEl, syncBtn, rerenderFn) {
   try {
     logEl.innerHTML = `<div>1/3 • Hedef çalma listesi kontrol ediliyor...</div>`;
     const plMeta = await spFetch(`/playlists/${spPlaylistId}?fields=name,collaborative,owner(display_name)`);
-    const existingUris = await fetchExistingPlaylistUris(spPlaylistId);
+    const { existingUris, existingTitles } = await fetchExistingPlaylistState(spPlaylistId);
 
-    logEl.innerHTML = `<div>2/3 • Repertuvardaki ${songList.length} şarkı Spotify'da aranıyor...</div>`;
+    logEl.innerHTML = `<div>2/3 • Repertuvardaki ${songList.length} şarkı Spotify'da akıllı eşleştirme ile aranıyor...</div>`;
     const toAddUris = [];
+    const addedBaseTitles = new Set();
     const notFound = [];
     let alreadyCount = 0;
 
     for (let i = 0; i < songList.length; i++) {
-      const title = songList[i];
-      const q = cleanSongQuery(title);
-      if (!q) continue;
+      const rawTitle = songList[i];
+      const parsed = parseRepertoireEntry(rawTitle);
+      if (!parsed.query) continue;
+
       if (i % 4 === 0) {
-        logEl.innerHTML = `<div>2/3 • Aranıyor (${i + 1}/${songList.length}): <b>${esc(title)}</b></div>`;
+        logEl.innerHTML = `<div>2/3 • Aranıyor (${i + 1}/${songList.length}): <b>${esc(rawTitle)}</b></div>`;
       }
-      const searchRes = await spFetch(`/search?q=${encodeURIComponent(q)}&type=track&limit=1`);
-      const track = searchRes?.tracks?.items?.[0];
+
+      // Listede aynı şarkı adı (farklı sanatçı/cover dahi olsa) zaten varsa aramadan atla
+      if (parsed.normTitle && (existingTitles.has(parsed.normTitle) || addedBaseTitles.has(parsed.normTitle))) {
+        alreadyCount++;
+        continue;
+      }
+
+      const searchRes = await spFetch(`/search?q=${encodeURIComponent(parsed.query)}&type=track&limit=5`);
+      const candidates = searchRes?.tracks?.items || [];
+      const track = pickBestSpotifyTrack(parsed, candidates);
+
       if (!track?.uri) {
-        notFound.push(title);
-      } else if (existingUris.has(track.uri) || toAddUris.includes(track.uri)) {
+        notFound.push(rawTitle);
+        continue;
+      }
+
+      const matchedBaseTitle = normalizeTrackBaseTitle(track.name);
+      if (
+        existingUris.has(track.uri) ||
+        toAddUris.includes(track.uri) ||
+        (matchedBaseTitle && (existingTitles.has(matchedBaseTitle) || addedBaseTitles.has(matchedBaseTitle)))
+      ) {
         alreadyCount++;
       } else {
         toAddUris.push(track.uri);
+        if (matchedBaseTitle) addedBaseTitles.add(matchedBaseTitle);
+        if (parsed.normTitle) addedBaseTitles.add(parsed.normTitle);
       }
     }
 
