@@ -38,7 +38,10 @@
       <button id="tRs" title="Orijinal Tona Dön (2)">Ton: 0</button>
       <button id="tUp" title="1 Yarım Ses Tizleştir (3)">♯ +1</button>
     </div>
-    <button id="bPaintSel" class="hide" data-tbtn="bPaintSel" title="Editörde seçili olan yeri tek tıkla kırmızıya boya">🖌️ Seçiliyi Boya</button>
+    <div id="gPaintSel" class="pill-group hide" data-tbtn="gPaintSel">
+      <button id="bPaintSel" title="Editörde seçili olan yeri seçilen renge boya">🖌️ Seçiliyi Boya</button>
+      <input id="selPaintColor" type="color" value="#FF2A2A" title="Seçili alanı boyama rengi" style="width:28px;height:28px;padding:1px;border:none;background:transparent;cursor:pointer">
+    </div>
     <button id="bRedMode" class="hide" data-tbtn="bRedMode" title="Açıkken metin seçip 'B' tuşuna veya '🎨 Boya' butonuna basınca tüm eşleşenleri kırmızı yapar">🔴 Akor Boya</button>
     <button id="bPaintNow" class="hide on" style="display:none" title="Seçili metni ve tüm eşleşenlerini kırmızıya boya">🎨 Boya</button>
     <button id="bAlign" class="hide" data-tbtn="bAlign" title="Açıkken kırmızı akora tıkla, önizle ve istediğin yere ışınla (0)">🎯 Hizala</button>
@@ -203,6 +206,6 @@
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 </body>
 </html>

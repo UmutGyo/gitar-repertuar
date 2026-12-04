@@ -137,7 +137,7 @@ const TOOLBAR_ITEMS = [
   { id: "bScroll", label: "⬇️ Kaydır" },
   { id: "gSpeed", label: "⚡ Kaydırma Hızı (− / +)" },
   { id: "gTon", label: "♭/♯ Transpoze (Ton)" },
-  { id: "bPaintSel", label: "🖌️ Seçiliyi Boya" },
+  { id: "gPaintSel", label: "🖌️ Seçiliyi Boya + Renk" },
   { id: "bRedMode", label: "🔴 Akor Boya" },
   { id: "bAlign", label: "🎯 Hizala" },
   { id: "bChordsPanel", label: "🎹 Akorlar Paneli" },
@@ -1595,7 +1595,7 @@ $("tDn").onclick = () => transpose(-1);
 $("tUp").onclick = () => transpose(1);
 $("tRs").onclick = () => transpose(-off);
 
-// --- SEÇİLİ ALANI TEK TIKLA BOYA & TOPLU AKOR BOYA ---
+// --- SEÇİLİ ALANI İSTENEN RENGE BOYA & TOPLU AKOR BOYA ---
 let savedPaintWord = "";
 let savedPaintRange = null;
 
@@ -1662,10 +1662,16 @@ function paintOnlySelectedRange(color = "#FF2A2A") {
   return true;
 }
 
+if ($("selPaintColor")) {
+  $("selPaintColor").value = localStorage.selPaintColor || "#FF2A2A";
+  $("selPaintColor").oninput = e => { localStorage.selPaintColor = e.target.value; };
+}
+
 $("bPaintSel").addEventListener("pointerdown", e => {
   e.preventDefault();
   captureEditorSelection();
-  paintOnlySelectedRange("#FF2A2A");
+  const col = $("selPaintColor")?.value || localStorage.selPaintColor || "#FF2A2A";
+  paintOnlySelectedRange(col);
 });
 
 $("bRedMode").onclick = () => {
