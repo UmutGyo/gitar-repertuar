@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
   <link rel="manifest" href="manifest.json">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -38,9 +38,13 @@
       <button id="tRs" title="Orijinal Tona Dön (2)">Ton: 0</button>
       <button id="tUp" title="1 Yarım Ses Tizleştir (3)">♯ +1</button>
     </div>
+    <div id="gCustomPaint" class="pill-group hide" data-tbtn="gCustomPaint" title="Metin içinden seçtiğiniz kısmı istediğiniz renge tek seferde boyayın">
+      <button id="bCustomPaint" title="Seçili metni yandaki renge boya">🖌️ Boya</button>
+      <input type="color" id="customPaintColor" value="#38BDF8" title="Boyama Rengini Seç">
+    </div>
     <button id="bRedMode" class="hide" data-tbtn="bRedMode" title="Açıkken metin seçip 'B' tuşuna veya '🎨 Boya' butonuna basınca tüm eşleşenleri kırmızı yapar">🔴 Akor Boya</button>
     <button id="bPaintNow" class="hide on" style="display:none" title="Seçili metni ve tüm eşleşenlerini kırmızıya boya">🎨 Boya</button>
-    <button id="bAlign" class="hide" data-tbtn="bAlign" title="Açıkken kırmızı akora tıkla, önizle ve istediğin yere ışınla (0)">🎯 Hizala</button>
+    <button id="bAlign" class="hide" data-tbtn="bAlign" title="Açıkken kırmızı akora tıkla, önizle ve istediğin yere ışınla veya ok tuşlarıyla kaydır (0)">🎯 Hizala</button>
     <button id="bChordsPanel" class="hide on" data-tbtn="bChordsPanel" title="Akorlar Paneli Aç/Kapa">🎹 Akorlar</button>
     <button id="bTabPanel" class="hide on" data-tbtn="bTabPanel" title="Tab Paneli Aç/Kapa">🎼 Tab</button>
     <button id="bChordLib" class="hide" data-tbtn="bChordLib" title="PC'deki .png Akor Kütüphanesi">🎸 Kütüphane</button>
@@ -111,6 +115,7 @@
         <div id="ed" contenteditable="false" spellcheck="false" data-ph="☰ Liste&#10;Soldan bir şarkı seç ya da ＋ ile yeni şarkı ekle.&#10;&#10;İpuçları:&#10;• 🎸 Kütüphane butonundan PC'deki .png akor görsellerini topluca yükleyebilirsin&#10;• 👁️ Görünüm menüsünden Telefon / Tablet / PC düzenini seçebilirsin&#10;• 🎯 Hizala: Kırmızı akora tıkla ve istediğin harfin üstüne ışınla"></div>
         <div id="ghost"></div>
         <div id="alignFloat" class="align-float-bar" role="toolbar" aria-label="Dokunmatik Akor Hizalama">
+          <span id="afLabel" class="af-label"></span>
           <button type="button" id="afLeft" title="1 karakter sola kaydır">◀</button>
           <button type="button" id="afRight" title="1 karakter sağa kaydır">▶</button>
           <button type="button" id="afUndo" title="Son hizalamayı geri al">↩️</button>
@@ -202,6 +207,6 @@
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=18"></script>
+<script type="module" src="app.js?v=19"></script>
 </body>
 </html>

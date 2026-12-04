@@ -115,7 +115,8 @@ const THEMES = {
 
 const TAGS = {
   Sahne: "#00ff00", Prova: "#FF8000", Solo: "#ff0000", Tab: "#00ffff",
-  Ritim: "#0000ff", Arpej: "#ff00ff", Strum: "#ffff00", Riff: "#ff8080"
+  Ritim: "#0000ff", Arpej: "#ff00ff", Strum: "#ffff00", Riff: "#ff8080",
+  Slow: "#38BDF8", Fast: "#F43F5E"
 };
 
 const DEFAULT_RHYTHMS = [
@@ -137,6 +138,7 @@ const TOOLBAR_ITEMS = [
   { id: "bScroll", label: "⬇️ Kaydır" },
   { id: "gSpeed", label: "⚡ Kaydırma Hızı (− / +)" },
   { id: "gTon", label: "♭/♯ Transpoze (Ton)" },
+  { id: "gCustomPaint", label: "🖌️ Seçimi Boya (Renk Seçici)" },
   { id: "bRedMode", label: "🔴 Akor Boya" },
   { id: "bAlign", label: "🎯 Hizala" },
   { id: "bChordsPanel", label: "🎹 Akorlar Paneli" },
@@ -191,6 +193,8 @@ $("bToolbarCfg").onclick = () => {
   dlg.dataset.mode = "tbcfg";
 
   const renderCfg = () => {
+    const prevList = dlg.querySelector(".tbtn-cfg-list");
+    const savedScroll = prevList ? prevList.scrollTop : 0;
     const { order, hidden } = getDeviceToolbarCfg(mode);
     const hiddenSet = new Set(hidden);
 
@@ -224,7 +228,10 @@ $("bToolbarCfg").onclick = () => {
         <button class="on" onclick="this.closest('dialog').close()">Tamam</button>
       </div>`;
 
-    dlg.querySelector(".tbtn-cfg-list").onclick = e => {
+    const newList = dlg.querySelector(".tbtn-cfg-list");
+    if (newList) newList.scrollTop = savedScroll;
+
+    newList.onclick = e => {
       const row = e.target.closest(".tbtn-cfg-row");
       if (!row) return;
       const id = row.dataset.tbid;
@@ -402,24 +409,24 @@ function initResizers() {
 }
 initResizers();
 
-// --- AKILLI BARELİ / PARANTEZLİ .PNG AKOR EŞLEŞTİRME & BULUT SENKRONU ---
+// --- AKILLI BARELİ / PARANTEZLİ & BEMOL->DİYEZ .PNG AKOR EŞLEŞTİRME & BULUT SENKRONU ---
 let pngChordLib = {};
 try { pngChordLib = JSON.parse(localStorage.pngChordLib || "{}") || {}; } catch {}
 let chordVariantIdx = {};
 
 const stripChordParens = name => String(name || "").replace(/\s*\([^)]*\)/g, "").trim();
 
-function getMatchingPngEntries(chordName) {
-  if (!chordName) return [];
-  const exactLow = chordName.trim().toLowerCase();
-  const baseLow = stripChordParens(chordName).toLowerCase();
+const FLAT_TO_SHARP_ROOTS = {
+  Db: "C#", Eb: "D#", Gb: "F#", Ab: "G#", Bb: "A#", Cb: "B", Fb: "E"
+};
 
-  const allKeys = Object.keys(pngChordLib).sort((a, b) => {
-    const al = a.toLowerCase(), bl = b.toLowerCase();
-    if (al === exactLow) return -1;
-    if (bl === exactLow) return 1;
-    return a.localeCompare(b, "tr");
-  });
+function flatChordToSharp(chordName) {
+  return String(chordName || "").replace(/\b([A-G]b)(?![a-z])/g, (m, root) => FLAT_TO_SHARP_ROOTS[root] || root);
+}
+
+function findEntriesByCandidate(candidateName, allKeys) {
+  const exactLow = candidateName.trim().toLowerCase();
+  const baseLow = stripChordParens(candidateName).toLowerCase();
 
   const exactMatches = allKeys.filter(k => k.toLowerCase() === exactLow);
   if (exactMatches.length && !allKeys.some(k => k.toLowerCase() !== exactLow && stripChordParens(k).toLowerCase() === baseLow)) {
@@ -428,6 +435,22 @@ function getMatchingPngEntries(chordName) {
 
   const baseMatches = allKeys.filter(k => stripChordParens(k).toLowerCase() === baseLow);
   return baseMatches.map(k => ({ key: k, dataUrl: pngChordLib[k] }));
+}
+
+function getMatchingPngEntries(chordName) {
+  if (!chordName) return [];
+  const allKeys = Object.keys(pngChordLib).sort((a, b) => a.localeCompare(b, "tr"));
+
+  // 1. Doğrudan akor adıyla ara (Örn: Eb varsa ve kütüphanede Eb yüklüyse)
+  const direct = findEntriesByCandidate(chordName, allKeys);
+  if (direct.length) return direct;
+
+  // 2. Bemol içeriyorsa otomatik diyez karşılığını ara (Örn: Eb -> D#, Bbm -> A#m)
+  const sharpEquiv = flatChordToSharp(chordName);
+  if (sharpEquiv !== chordName) {
+    return findEntriesByCandidate(sharpEquiv, allKeys);
+  }
+  return [];
 }
 
 function getSelectedPngForChord(chordName) {
@@ -725,7 +748,6 @@ function setEdSize(px, save = true) {
   ed.querySelectorAll("[style*='font-size']").forEach(el => { el.style.fontSize = ""; });
   if ($("zVal")) $("zVal").textContent = Math.round(edSize) + "px";
   if (save) saveCurrentSongFont();
-  if (alignMode && alignSel && alignIsTouch) positionAlignFloat();
 }
 
 function setTabSize(px, save = true) {
@@ -1296,6 +1318,7 @@ const isRedEl = el => {
   let curr = el;
   while (curr && curr !== ed) {
     if (curr.nodeType === 1) {
+      if (curr.dataset?.customPaint === "1") return false;
       const rgb = parseHexOrRgbColor(curr.style?.color)
         || parseHexOrRgbColor(curr.getAttribute?.("color"))
         || parseHexOrRgbColor(getComputedStyle(curr).color);
@@ -1523,7 +1546,79 @@ $("tDn").onclick = () => transpose(-1);
 $("tUp").onclick = () => transpose(1);
 $("tRs").onclick = () => transpose(-off);
 
-// --- AKOR BOYA ---
+// --- BAĞIMSIZ SEÇİMLİ METİN BOYAMA (AKOR BOYA'DAN BAĞIMSIZ) ---
+let savedCustomRange = null;
+const customColorInp = $("customPaintColor");
+
+if (customColorInp) {
+  customColorInp.value = localStorage.customPaintColor || "#38BDF8";
+  customColorInp.oninput = e => {
+    localStorage.customPaintColor = e.target.value;
+  };
+}
+
+function captureCustomSelectionRange() {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+  const range = sel.getRangeAt(0);
+  if (ed.contains(range.commonAncestorContainer)) {
+    savedCustomRange = range.cloneRange();
+  }
+}
+
+document.addEventListener("selectionchange", captureCustomSelectionRange);
+ed.addEventListener("mouseup", captureCustomSelectionRange);
+ed.addEventListener("touchend", () => setTimeout(captureCustomSelectionRange, 30));
+
+function paintSelectedRangeWithCustomColor() {
+  if (!cur) return showToast("Önce bir şarkı seçin");
+  const sel = window.getSelection();
+  let range = null;
+
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    range = sel.getRangeAt(0).cloneRange();
+  } else if (savedCustomRange && ed.contains(savedCustomRange.commonAncestorContainer) && !savedCustomRange.collapsed) {
+    range = savedCustomRange.cloneRange();
+  }
+
+  if (!range) {
+    return showToast("Önce boyanacak metni seçin");
+  }
+
+  const col = customColorInp ? customColorInp.value : "#38BDF8";
+  const span = document.createElement("span");
+  span.dataset.customPaint = "1";
+  span.style.color = col;
+
+  try {
+    const frag = range.extractContents();
+    frag.querySelectorAll("span, font").forEach(el => {
+      el.style.color = col;
+      el.dataset.customPaint = "1";
+    });
+    span.appendChild(frag);
+    range.insertNode(span);
+    ed.normalize();
+  } catch {
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand("styleWithCSS", false, true);
+    document.execCommand("foreColor", false, col);
+  }
+
+  if (sel) sel.removeAllRanges();
+  savedCustomRange = null;
+  upd("sozler", ed.innerHTML);
+  showToast("Seçili metin boyandı");
+}
+
+$("bCustomPaint")?.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  captureCustomSelectionRange();
+  paintSelectedRangeWithCustomColor();
+});
+
+// --- AKOR BOYA (ORİJİNAL) ---
 let savedPaintWord = "";
 
 function captureEditorSelection() {
@@ -1603,7 +1698,7 @@ function colorAllSelectedRed() {
   showToast(`"${word}" (${count} eşleşme) kırmızıya boyandı`);
 }
 
-// --- MİLİMETRİK AKOR HİZALAMA (DOKUNMATİK YÜZER BAR + FARE/KALEM HASSAS + CTRL+Z GERİ AL) ---
+// --- MİLİMETRİK AKOR HİZALAMA (SABİT MOBİL BAR + PC SAĞ/SOL OK TUŞLARI + KLONLAMA FİX) ---
 let lastPointerType = "mouse";
 ed.addEventListener("pointerdown", e => {
   lastPointerType = e.pointerType || "mouse";
@@ -1631,28 +1726,11 @@ function hideAlignFloat() {
   $("alignFloat")?.classList.remove("show");
 }
 
-function positionAlignFloat() {
+function showFixedAlignBar(chordLabel = "") {
   const bar = $("alignFloat");
-  if (!bar || !alignSel || !alignSel.el || !document.body.contains(alignSel.el)) {
-    hideAlignFloat();
-    return;
-  }
+  if (!bar) return;
+  if ($("afLabel")) $("afLabel").textContent = chordLabel;
   bar.classList.add("show");
-  const wrapRect = $("edWrap").getBoundingClientRect();
-  const elRect = alignSel.el.getBoundingClientRect();
-  const barW = bar.offsetWidth || 168;
-  const barH = bar.offsetHeight || 44;
-
-  let left = (elRect.left - wrapRect.left) + (elRect.width / 2) - (barW / 2);
-  left = Math.max(6, Math.min(wrapRect.width - barW - 6, left));
-
-  let top = (elRect.bottom - wrapRect.top) + 8;
-  if (top + barH > wrapRect.height - 6) {
-    top = Math.max(6, (elRect.top - wrapRect.top) - barH - 8);
-  }
-
-  bar.style.left = Math.round(left) + "px";
-  bar.style.top = Math.round(top) + "px";
 }
 
 function nudgeSelectedChord(dir, recordHistory = true) {
@@ -1680,7 +1758,6 @@ function nudgeSelectedChord(dir, recordHistory = true) {
   }
 
   upd("sozler", ed.innerHTML);
-  if (alignIsTouch) positionAlignFloat();
 }
 
 function attachRepeatNudge(btn, dir) {
@@ -1717,10 +1794,6 @@ $("afClose")?.addEventListener("pointerdown", e => {
   clearAlignSel();
 });
 
-ed.addEventListener("scroll", () => {
-  if (alignMode && alignSel && alignIsTouch) positionAlignFloat();
-});
-
 function clearAlignSel() {
   alignSel = null;
   alignIsTouch = false;
@@ -1737,7 +1810,7 @@ $("bAlign").onclick = () => {
   $("bAlign").classList.toggle("on", alignMode);
   ed.classList.toggle("align-cursor", alignMode);
   syncEditorEditableState();
-  if (alignMode) showToast("Hizala açık: Akora dokun/tıkla (Ctrl+Z ile geri al)");
+  if (alignMode) showToast("Hizala açık: Akoru seçip tıklayın veya ← / → ok tuşlarıyla kaydırın");
 };
 
 function getCharMetrics() {
@@ -1786,7 +1859,7 @@ ed.addEventListener("click", e => {
   const isTouch = lastPointerType === "touch";
   const targetSpan = e.target.closest("span, font");
 
-  // Parmakla dokunulduğunda: her zaman akor seç ve yüzer ◀ ▶ barını altında aç
+  // Parmakla dokunulduğunda: akoru seç ve alt-ortada SABİT ◀ ▶ barını aç
   if (isTouch) {
     if (targetSpan && isRedEl(targetSpan)) {
       clearAlignSel();
@@ -1794,25 +1867,43 @@ ed.addEventListener("click", e => {
       alignIsTouch = true;
       targetSpan.classList.add("align-selected");
       $("bAlign").textContent = `🎯 Seçili: ${alignSel.text}`;
-      positionAlignFloat();
+      showFixedAlignBar(alignSel.text);
     } else if (alignSel) {
       clearAlignSel();
     }
     return;
   }
 
-  // Fare veya Kalem (pen) ile tıklandığında: klasik önizlemeli ışınlama
+  // Fare veya Kalem (pen) ile tıklandığında: seçim yoksa seç (hem tıklama hem ←/→ ok tuşları aktif olur)
   if (!alignSel) {
     if (targetSpan && isRedEl(targetSpan)) {
       alignSel = { el: targetSpan, text: targetSpan.textContent.trim() };
       alignIsTouch = false;
       targetSpan.classList.add("align-selected");
-      $("bAlign").textContent = `🎯 Taşı: ${alignSel.text}`;
+      $("bAlign").textContent = `🎯 Seçili: ${alignSel.text}`;
       updateGhostPos(e.clientX, e.clientY);
     }
     return;
   }
 
+  // Eğer seçili akorun kendisine tekrar tıklandıysa klonlama/taşıma yapma, seçimi bırak
+  if (targetSpan && (targetSpan === alignSel.el || alignSel.el.contains(targetSpan))) {
+    clearAlignSel();
+    return;
+  }
+
+  // Farklı bir kırmızı akora tıklandıysa seçimi ona geçir
+  if (targetSpan && isRedEl(targetSpan)) {
+    clearAlignSel();
+    alignSel = { el: targetSpan, text: targetSpan.textContent.trim() };
+    alignIsTouch = false;
+    targetSpan.classList.add("align-selected");
+    $("bAlign").textContent = `🎯 Seçili: ${alignSel.text}`;
+    updateGhostPos(e.clientX, e.clientY);
+    return;
+  }
+
+  // Klonlamayı önleyen temiz taşıma işlemi
   pushAlignHistory();
   const { cw } = getCharMetrics();
   const edStyle = getComputedStyle(ed);
@@ -1820,16 +1911,21 @@ ed.addEventListener("click", e => {
   const edRect = ed.getBoundingClientRect();
   const clickCol = Math.max(0, Math.round((e.clientX - edRect.left - padL + ed.scrollLeft) / cw));
 
+  const chordText = alignSel.text;
+  const oldEl = alignSel.el;
+
   const range = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
   let targetLineEl = range ? (range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer) : ed;
   while (targetLineEl && targetLineEl.parentElement !== ed && targetLineEl !== ed) {
     targetLineEl = targetLineEl.parentElement;
   }
 
-  const chordText = alignSel.text;
-  const oldEl = alignSel.el;
-  const placeholder = document.createTextNode(" ".repeat(chordText.length));
-  oldEl.parentNode.replaceChild(placeholder, oldEl);
+  // Eski düğümü DOM'dan tamamen çıkar ve yerine boşluk koy
+  const oldParent = oldEl.parentNode;
+  if (oldParent) {
+    oldParent.replaceChild(document.createTextNode(" ".repeat(chordText.length)), oldEl);
+    oldParent.normalize();
+  }
   clearAlignSel();
 
   const newSpan = document.createElement("span");
@@ -1846,9 +1942,9 @@ ed.addEventListener("click", e => {
     if (clickCol >= plain.length) {
       targetLineEl.appendChild(document.createTextNode(" ".repeat(clickCol - plain.length)));
       targetLineEl.appendChild(newSpan);
-    } else if (range && range.startContainer.nodeType === 3) {
+    } else if (range && range.startContainer.nodeType === 3 && ed.contains(range.startContainer)) {
       const tn = range.startContainer;
-      const offIdx = range.startOffset;
+      const offIdx = Math.min(range.startOffset, tn.nodeValue.length);
       const before = tn.nodeValue.slice(0, offIdx);
       const after = tn.nodeValue.slice(offIdx);
       const frag = document.createDocumentFragment();
@@ -1860,6 +1956,7 @@ ed.addEventListener("click", e => {
       targetLineEl.appendChild(newSpan);
     }
   }
+  ed.normalize();
   upd("sozler", ed.innerHTML);
 });
 
@@ -2380,6 +2477,22 @@ tabEl.addEventListener("beforeinput", e => {
 });
 
 document.addEventListener("keydown", e => {
+  // Hizalama modu açıkken seçili akoru PC'de Sağ / Sol ok tuşlarıyla kaydır
+  if (alignMode && alignSel && !e.ctrlKey && !e.altKey && !e.metaKey && !$("dlg").open) {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      e.stopPropagation();
+      nudgeSelectedChord(e.key === "ArrowRight" ? 1 : -1, !e.repeat);
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      clearAlignSel();
+      return;
+    }
+  }
+
   if (alignMode && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z") {
     if (!$("dlg").open) {
       e.preventDefault();
