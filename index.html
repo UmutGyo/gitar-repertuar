@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=19">
   <link rel="manifest" href="manifest.json">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -117,7 +117,7 @@
           <button type="button" id="afUndo" title="Son hizalamayı geri al">↩️</button>
           <button type="button" id="afClose" title="Seçimi bırak">✕</button>
         </div>
-        <button type="button" id="ctxTouchTrigger" class="ctx-touch-trigger" title="Seçim İşlemleri Menüsü">✨ Seçim</button>
+        <button type="button" id="mobileSelBtn" class="mobile-sel-btn" title="Seçili metin için boyama ve parantez menüsünü aç">✨ Seçim</button>
       </div>
     </section>
 
@@ -201,29 +201,47 @@
   <button id="bOut" class="danger">🚪 Çıkış Yap</button>
 </div>
 
-<!-- EDİTÖR SAĞ TIK / AKILLI SEÇİM BAĞLAM MENÜSÜ -->
-<div id="editorCtxMenu" class="editor-ctx-menu" role="menu" aria-label="Editör Seçim Menüsü">
-  <div id="ctxBracketSection" class="ctx-section">
-    <button type="button" id="ctxBracketAdd" class="ctx-item">🔁 Parantezle (×2)</button>
-    <div id="ctxBracketEditRow" class="ctx-color-box" style="display:none">
-      <div class="ctx-label">🎨 Parantez Rengi:</div>
-      <div class="ctx-swatches" id="ctxBracketSwatches"></div>
-      <button type="button" id="ctxBracketRemove" class="ctx-item danger-item" style="margin-top:4px">✕ Parantezi Kaldır</button>
+<!-- SAĞ TIK / SEÇİM BAĞLAM MENÜSÜ -->
+<div id="ctxMenu" class="ctx-menu" role="menu" aria-label="Metin ve Parantez İşlemleri">
+  <div id="ctxSelSection" class="ctx-section">
+    <div class="ctx-title">🎨 Seçili Metni Boya</div>
+    <div class="ctx-colors">
+      <button type="button" class="ctx-swatch" data-paint="#EF4444" style="background:#EF4444" title="Kırmızı"></button>
+      <button type="button" class="ctx-swatch" data-paint="#38BDF8" style="background:#38BDF8" title="Açık Mavi"></button>
+      <button type="button" class="ctx-swatch" data-paint="#10B981" style="background:#10B981" title="Yeşil"></button>
+      <button type="button" class="ctx-swatch" data-paint="#F59E0B" style="background:#F59E0B" title="Turuncu / Sarı"></button>
+      <button type="button" class="ctx-swatch" data-paint="#A855F7" style="background:#A855F7" title="Mor"></button>
+      <button type="button" class="ctx-swatch" data-paint="#EC4899" style="background:#EC4899" title="Pembe"></button>
+      <label class="ctx-color-pick" title="Özel Renk Seç">
+        <span>+</span>
+        <input type="color" id="ctxCustomColor" value="#38BDF8">
+      </label>
     </div>
+    <button type="button" id="ctxClearColor" class="ctx-item">🧹 Rengi Temizle</button>
+    <div class="ctx-sep"></div>
+    <button type="button" id="ctxAddBracket" class="ctx-item">🔁 Paranteze Al (×2)</button>
   </div>
-  <div class="ctx-sep"></div>
-  <div class="ctx-section">
-    <button type="button" id="ctxPaintBtn" class="ctx-item">🖌️ Seçimi Boya</button>
-    <div class="ctx-color-box">
-      <div class="ctx-swatches" id="ctxPaintSwatches"></div>
+
+  <div id="ctxBracketSection" class="ctx-section">
+    <div class="ctx-title">🔁 Tekrar Parantezi (×2)</div>
+    <div class="ctx-colors">
+      <button type="button" class="ctx-swatch" data-bcolor="cyan" style="background:#00ACC1" title="Turkuaz"></button>
+      <button type="button" class="ctx-swatch" data-bcolor="red" style="background:#EF4444" title="Kırmızı"></button>
+      <button type="button" class="ctx-swatch" data-bcolor="amber" style="background:#F59E0B" title="Sarı / Kehribar"></button>
+      <button type="button" class="ctx-swatch" data-bcolor="green" style="background:#10B981" title="Yeşil"></button>
+      <button type="button" class="ctx-swatch" data-bcolor="purple" style="background:#A855F7" title="Mor"></button>
+      <label class="ctx-color-pick" title="Özel Parantez Rengi">
+        <span>+</span>
+        <input type="color" id="ctxBracketCustom" value="#00ACC1">
+      </label>
     </div>
-    <button type="button" id="ctxPaintClear" class="ctx-item subtle-item" style="display:none">🧹 Seçim Boyasını Temizle</button>
+    <button type="button" id="ctxRemoveBracket" class="ctx-item danger">🗑️ Parantezi Kaldır</button>
   </div>
 </div>
 
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=20"></script>
 </body>
 </html>
