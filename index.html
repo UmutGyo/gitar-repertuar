@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
   <link rel="manifest" href="manifest.json">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,10 +37,6 @@
       <button id="tDn" title="1 Yarım Ses Pesleştir (1)">♭ −1</button>
       <button id="tRs" title="Orijinal Tona Dön (2)">Ton: 0</button>
       <button id="tUp" title="1 Yarım Ses Tizleştir (3)">♯ +1</button>
-    </div>
-    <div id="gCustomPaint" class="pill-group hide" data-tbtn="gCustomPaint" title="Metin içinden seçtiğiniz kısmı istediğiniz renge tek seferde boyayın">
-      <button id="bCustomPaint" title="Seçili metni yandaki renge boya">🖌️ Boya</button>
-      <input type="color" id="customPaintColor" value="#38BDF8" title="Boyama Rengini Seç">
     </div>
     <button id="bRedMode" class="hide" data-tbtn="bRedMode" title="Açıkken metin seçip 'B' tuşuna veya '🎨 Boya' butonuna basınca tüm eşleşenleri kırmızı yapar">🔴 Akor Boya</button>
     <button id="bPaintNow" class="hide on" style="display:none" title="Seçili metni ve tüm eşleşenlerini kırmızıya boya">🎨 Boya</button>
@@ -112,8 +108,34 @@
       </div>
 
       <div id="edWrap">
-        <div id="ed" contenteditable="false" spellcheck="false" data-ph="☰ Liste&#10;Soldan bir şarkı seç ya da ＋ ile yeni şarkı ekle.&#10;&#10;İpuçları:&#10;• 🎸 Kütüphane butonundan PC'deki .png akor görsellerini topluca yükleyebilirsin&#10;• 👁️ Görünüm menüsünden Telefon / Tablet / PC düzenini seçebilirsin&#10;• 🎯 Hizala: Kırmızı akora tıkla ve istediğin harfin üstüne ışınla"></div>
+        <div id="ed" contenteditable="false" spellcheck="false" data-ph="☰ Liste&#10;Soldan bir şarkı seç ya da ＋ ile yeni şarkı ekle.&#10;&#10;İpuçları:&#10;• Metin seçip sağ tıklayarak (veya dokunmatik seçim çubuğundan) satırları Parantezle (x2) yapabilir ve renklendirebilirsin&#10;• 🎸 Kütüphane butonundan PC'deki .png akor görsellerini topluca yükleyebilirsin&#10;• 🎯 Hizala: Kırmızı akora tıkla ve istediğin harfin üstüne ışınla"></div>
         <div id="ghost"></div>
+
+        <!-- DOKUNMATİK SEÇİM TETİKLEYİCİSİ (TABLET / TELEFON İÇİN) -->
+        <button type="button" id="touchSelTrigger" class="touch-sel-trigger" title="Seçim İşlemleri">✨ Seçim İşlemleri ▾</button>
+
+        <!-- SAĞ TIK & DOKUNMATİK SEÇİM BAĞLAM MENÜSÜ -->
+        <div id="editorCtxMenu" class="ctx-menu" role="menu" aria-label="Metin İşlemleri">
+          <button type="button" id="ctxBracketBtn" class="ctx-item">🔁 Parantezle (×2)</button>
+          <button type="button" id="ctxUnbracketBtn" class="ctx-item" style="display:none">✕ Parantezi Kaldır</button>
+          <div class="ctx-sep"></div>
+          <div class="ctx-paint-box">
+            <div class="ctx-paint-row">
+              <button type="button" id="ctxPaintBtn" class="ctx-item" style="flex:1">🖌️ Seçimi Boya</button>
+              <input type="color" id="customPaintColor" value="#38BDF8" title="Özel Renk Seç">
+            </div>
+            <div class="ctx-swatches" id="ctxSwatches">
+              <button type="button" class="ctx-swatch" data-col="#38BDF8" style="background:#38BDF8" title="Açık Mavi"></button>
+              <button type="button" class="ctx-swatch" data-col="#FACC15" style="background:#FACC15" title="Sarı"></button>
+              <button type="button" class="ctx-swatch" data-col="#4ADE80" style="background:#4ADE80" title="Yeşil"></button>
+              <button type="button" class="ctx-swatch" data-col="#F472B6" style="background:#F472B6" title="Pembe"></button>
+              <button type="button" class="ctx-swatch" data-col="#FB923C" style="background:#FB923C" title="Turuncu"></button>
+              <button type="button" class="ctx-swatch" data-col="#C084FC" style="background:#C084FC" title="Mor"></button>
+            </div>
+          </div>
+          <button type="button" id="ctxClearPaintBtn" class="ctx-item" style="font-size:12px;opacity:.85">🧹 Boyayı Temizle</button>
+        </div>
+
         <div id="alignFloat" class="align-float-bar" role="toolbar" aria-label="Dokunmatik Akor Hizalama">
           <span id="afLabel" class="af-label"></span>
           <button type="button" id="afLeft" title="1 karakter sola kaydır">◀</button>
@@ -207,6 +229,6 @@
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 </body>
 </html>

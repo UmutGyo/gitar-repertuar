@@ -138,21 +138,162 @@ button.danger {
 .pill-group button:hover { background: var(--sel); color: var(--fg); }
 .pill-group span { padding: 0 5px; font-size: 12px; font-weight: 700; color: var(--ac); }
 
-/* Üst Çubuk Özel Renk Boyama Grubu */
-#gCustomPaint input[type="color"] {
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
+/* =========================================================
+   PARANTEZLEME BLOĞU (x2 TEKRAR) & SAĞ TIK / DOKUNMATİK MENÜ
+   ========================================================= */
+#ed .repeat-block {
+  position: relative;
+  display: block;
+  margin: 4px 0 !important;
+  padding: 3px 34px 3px 16px !important;
+  border-left: 2.5px solid var(--ac);
+  border-radius: 9px 0 0 9px;
+  background: color-mix(in srgb, var(--ac) 6%, transparent);
+}
+#ed .repeat-block::before,
+#ed .repeat-block::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  width: 8px;
+  height: 2.5px;
+  background: var(--ac);
+}
+#ed .repeat-block::before {
+  top: 0;
+  border-top-left-radius: 6px;
+}
+#ed .repeat-block::after {
+  bottom: 0;
+  border-bottom-left-radius: 6px;
+}
+#ed .repeat-block .repeat-badge {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ac);
+  background: color-mix(in srgb, var(--sec) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ac) 45%, transparent);
+  border-radius: 6px;
+  padding: 1px 5px;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Dokunmatik Cihazlar İçin Seçim Tetikleyici Buton */
+.touch-sel-trigger {
+  display: none;
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 16;
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 12px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--sec) 96%, transparent);
+  border: 1.5px solid var(--ac);
+  color: var(--fg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  touch-action: manipulation;
+  animation: popIn 0.16s var(--ease);
+}
+.touch-sel-trigger.show {
+  display: inline-flex;
+}
+
+/* Sağ Tık & Dokunmatik Bağlam Menüsü */
+.ctx-menu {
+  display: none;
+  position: fixed;
+  z-index: 998;
+  min-width: 215px;
+  background: color-mix(in srgb, var(--sec) 97%, transparent);
+  border: 1.5px solid var(--ac);
+  border-radius: 11px;
+  padding: 6px;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: popIn 0.15s var(--ease);
+}
+.ctx-menu.open {
+  display: flex;
+}
+.ctx-item {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 13px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+.ctx-item:hover {
+  background: var(--sel);
+  color: var(--ac);
+}
+.ctx-sep {
+  height: 1px;
+  background: var(--bd);
+  margin: 2px 4px;
+}
+.ctx-paint-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 3px 4px;
+  background: var(--inp);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+}
+.ctx-paint-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ctx-paint-row input[type="color"] {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
   padding: 1px;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   cursor: pointer;
+  flex-shrink: 0;
 }
-#gCustomPaint input[type="color"]::-webkit-color-swatch-wrapper { padding: 1px; }
-#gCustomPaint input[type="color"]::-webkit-color-swatch {
+.ctx-paint-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 1px; }
+.ctx-paint-row input[type="color"]::-webkit-color-swatch {
   border-radius: 4px;
   border: 1px solid var(--bd);
+}
+.ctx-swatches {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 4px 3px;
+}
+.ctx-swatch {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+}
+.ctx-swatch:hover {
+  transform: scale(1.15);
 }
 
 /* BARLAR */
@@ -1147,4 +1288,22 @@ body.view-pc #rightDock {
     white-space: pre-wrap;
   }
   #printArea.two-col { column-count: 2; column-gap: 24px; column-rule: 1px dashed #999; }
+  #printArea .repeat-block {
+    position: relative;
+    display: block;
+    margin: 4px 0 !important;
+    padding: 2px 28px 2px 14px !important;
+    border-left: 2px solid #000 !important;
+    border-radius: 8px 0 0 8px;
+  }
+  #printArea .repeat-badge {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 9pt;
+    border: 1px solid #000;
+    padding: 0 4px;
+    border-radius: 4px;
+  }
 }
