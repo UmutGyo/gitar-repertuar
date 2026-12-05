@@ -1423,3 +1423,20 @@ dialog::backdrop {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* --- Dokunmatik cihazlar: takılı kalan hover efektlerini kapat, bulanıklığı hafiflet --- */
+@media (hover: none) {
+  button:hover, .song:hover, .song:hover .song-dot, .chordCard:hover,
+  #tagf button:hover, #tags button:hover, .dropdown-panel > button:hover,
+  .song span.x:hover { transform: none; }
+  .chordCard:hover { box-shadow: none; }
+  button:hover { box-shadow: none; }
+  button.on:hover { box-shadow: 0 0 12px color-mix(in srgb, var(--ac) 45%, transparent); }
+}
+@media (pointer: coarse) {
+  header.bar.glass-bar, #backdrop, dialog::backdrop, #toast, .glass-card {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .dropdown-panel, #ctxMenu { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--sec); }
+}
