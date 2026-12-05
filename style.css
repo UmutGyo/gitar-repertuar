@@ -1243,3 +1243,183 @@ body.view-pc #rightDock {
 #printArea .brk { border-left: 2px solid #000; padding-left: 5px; }
 #printArea .brk[data-c] { border-left-color: inherit; }
 #printArea .brk:not([data-rep=""])::after { content: " " attr(data-rep); font-weight: 700; }
+
+
+/* =====================================================================
+   ARAYÜZ & ANİMASYON CİLASI (mevcut kuralların üstüne eklenir)
+   Tüm renkler tema değişkenlerinden gelir, her temada uyumludur.
+   ===================================================================== */
+:root {
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --soft: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --glow: color-mix(in srgb, var(--ac) 38%, transparent);
+}
+
+/* --- Genel: odak halkası, seçim rengi, ince kaydırma çubuğu --- */
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+::selection { background: color-mix(in srgb, var(--ac) 40%, transparent); }
+* { scrollbar-width: thin; scrollbar-color: var(--bd) transparent; }
+
+/* --- Düğmeler: yumuşak yükselme + yaylı basış --- */
+button, select, input, textarea {
+  transition: transform 0.22s var(--spring), background-color 0.2s var(--soft), border-color 0.2s var(--soft),
+              box-shadow 0.25s var(--soft), opacity 0.2s var(--soft), color 0.2s var(--soft);
+}
+button:hover { transform: translateY(-1px); }
+button:active { transform: translateY(0) scale(0.94); transition-duration: 0.08s; }
+.pill-group button:hover { transform: none; }
+.pill-group button:active { transform: scale(0.92); }
+input:focus, select:focus, textarea:focus {
+  border-color: var(--ac);
+  box-shadow: 0 0 0 3px var(--glow);
+}
+
+/* --- Açık duran modlar (Hizala, Akor Boya, Kısayol, Sahne) nefes alır --- */
+@keyframes breathe {
+  0%, 100% { box-shadow: 0 0 6px var(--glow); }
+  50% { box-shadow: 0 0 16px color-mix(in srgb, var(--ac) 65%, transparent); }
+}
+#bAlign.on, #bRedMode.on, #bKey.on, #bStage.on { animation: breathe 2.4s ease-in-out infinite; }
+
+/* --- Üst çubuk: cam efekti + alt çizgide vurgu ışığı --- */
+header.bar.glass-bar {
+  position: relative;
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+}
+header.bar.glass-bar::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ac), transparent);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* --- Repertuar listesi: yaylı hover, seçili şarkıda vurgu şeridi --- */
+.song {
+  animation: songIn 0.28s var(--soft) both;
+  transition: background-color 0.18s var(--soft), transform 0.22s var(--spring), box-shadow 0.22s var(--soft);
+}
+@keyframes songIn {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.song:hover { transform: translateX(3px); }
+.song:active { transform: translateX(1px) scale(0.985); }
+.song.sel {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ac) 22%, var(--sel)), var(--sel) 70%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ac) 35%, transparent);
+}
+.song-dot { transition: transform 0.2s var(--spring); }
+.song:hover .song-dot { transform: scale(1.25); }
+.song span.x { transition: background-color 0.15s, transform 0.18s var(--spring), opacity 0.15s; }
+.song span.x:hover { transform: scale(1.2); }
+
+/* --- Şarkı değişince söz alanı yukarıdan yumuşakça gelir --- */
+@keyframes songSwap {
+  from { opacity: 0; transform: translateY(8px); filter: blur(2px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.song-fade { animation: songSwap 0.34s var(--soft); }
+
+/* --- Etiketler --- */
+#tagf button, #tags button { transition: transform 0.2s var(--spring), background-color 0.2s, box-shadow 0.2s; }
+#tagf button:hover, #tags button:hover { transform: translateY(-1px) scale(1.06); }
+
+/* --- Akor kartları: kalkan kart + gölge --- */
+.chordCard {
+  animation: cardIn 0.32s var(--spring) both;
+  transition: transform 0.22s var(--spring), border-color 0.18s, box-shadow 0.22s var(--soft);
+}
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.chordCard:hover {
+  transform: translateY(-3px) scale(1.04);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45), 0 0 12px var(--glow);
+}
+.chordCard:active { transform: translateY(0) scale(0.97); }
+
+/* --- Açılır menüler / sağ tık menüsü: yaylı açılış, öğelerde kayma --- */
+@keyframes popSpring {
+  from { opacity: 0; transform: translateY(-6px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.dropdown-panel, #ctxMenu {
+  transform-origin: top right;
+  animation: popSpring 0.26s var(--spring);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--sec) 94%, transparent);
+}
+#ctxMenu { transform-origin: top left; }
+.dropdown-panel > button:hover { transform: translateX(2px); }
+
+/* --- Bildirim (toast): yaylı çıkış --- */
+#toast {
+  transform: translateX(-50%) translateY(24px) scale(0.92);
+  transition: opacity 0.22s var(--soft), transform 0.34s var(--spring);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5), 0 0 14px var(--glow);
+}
+#toast.show { transform: translateX(-50%) translateY(0) scale(1); }
+
+/* --- Pencereler (dialog): bulanık arka plan + yaylı açılış --- */
+dialog { animation: dlgIn 0.3s var(--spring); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); }
+@keyframes dlgIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: fadeOnly 0.25s var(--soft);
+}
+
+/* --- Çekmece arka planı --- */
+#backdrop { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+
+/* --- Giriş ekranı: yumuşak ışık + kart girişi --- */
+#login {
+  background:
+    radial-gradient(60% 50% at 50% 38%, color-mix(in srgb, var(--ac) 18%, transparent), transparent 70%),
+    var(--bg);
+}
+.glass-card {
+  animation: cardRise 0.55s var(--spring) both;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 30px color-mix(in srgb, var(--ac) 12%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+@keyframes cardRise {
+  from { opacity: 0; transform: translateY(24px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.glass-card > div:first-child { animation: floaty 3.2s ease-in-out infinite; }
+@keyframes floaty {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-5px) rotate(4deg); }
+}
+
+/* --- Yan parantez ve etiket geçişleri --- */
+.brk-rep { transition: opacity 0.2s var(--soft); }
+.brk-rep:hover { opacity: 0.8; }
+
+/* --- Hareketi azaltmak isteyen cihazlar için hepsini sadeleştir --- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
