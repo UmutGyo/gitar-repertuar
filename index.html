@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=20">
   <link rel="manifest" href="manifest.json">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,10 +37,6 @@
       <button id="tDn" title="1 Yarım Ses Pesleştir (1)">♭ −1</button>
       <button id="tRs" title="Orijinal Tona Dön (2)">Ton: 0</button>
       <button id="tUp" title="1 Yarım Ses Tizleştir (3)">♯ +1</button>
-    </div>
-    <div id="gCustomPaint" class="pill-group hide" data-tbtn="gCustomPaint" title="Metin içinden seçtiğiniz kısmı istediğiniz renge tek seferde boyayın">
-      <button id="bCustomPaint" title="Seçili metni yandaki renge boya">🖌️ Boya</button>
-      <input type="color" id="customPaintColor" value="#38BDF8" title="Boyama Rengini Seç">
     </div>
     <button id="bRedMode" class="hide" data-tbtn="bRedMode" title="Açıkken metin seçip 'B' tuşuna veya '🎨 Boya' butonuna basınca tüm eşleşenleri kırmızı yapar">🔴 Akor Boya</button>
     <button id="bPaintNow" class="hide on" style="display:none" title="Seçili metni ve tüm eşleşenlerini kırmızıya boya">🎨 Boya</button>
@@ -112,7 +108,7 @@
       </div>
 
       <div id="edWrap">
-        <div id="ed" contenteditable="false" spellcheck="false" data-ph="☰ Liste&#10;Soldan bir şarkı seç ya da ＋ ile yeni şarkı ekle.&#10;&#10;İpuçları:&#10;• 🎸 Kütüphane butonundan PC'deki .png akor görsellerini topluca yükleyebilirsin&#10;• 👁️ Görünüm menüsünden Telefon / Tablet / PC düzenini seçebilirsin&#10;• 🎯 Hizala: Kırmızı akora tıkla ve istediğin harfin üstüne ışınla"></div>
+        <div id="ed" contenteditable="false" spellcheck="false" data-ph="☰ Liste&#10;Soldan bir şarkı seç ya da ＋ ile yeni şarkı ekle.&#10;&#10;İpuçları:&#10;• Metni seçip sağ tıklayarak sol tekrar parantezi (x2, x3) ekleyebilir veya seçili kısmı istediğiniz renge boyayabilirsiniz&#10;• 🎸 Kütüphane butonundan PC'deki .png akor görsellerini topluca yükleyebilirsin&#10;• 🎯 Hizala: Kırmızı akora tıkla ve istediğin harfin üstüne ışınla"></div>
         <div id="ghost"></div>
         <div id="alignFloat" class="align-float-bar" role="toolbar" aria-label="Dokunmatik Akor Hizalama">
           <span id="afLabel" class="af-label"></span>
@@ -158,6 +154,51 @@
       </div>
     </div>
   </main>
+</div>
+
+<!-- SAĞ TIK BAĞLAM MENÜSÜ (SOL PARANTEZ & SEÇİLİ METİN BOYAMA) -->
+<div id="edContextMenu" class="ed-ctx-menu" role="menu">
+  <div class="ctx-section">
+    <div class="ctx-title">🔁 Sol Tekrar Parantezi</div>
+    <div class="ctx-btn-row">
+      <button type="button" class="mini-btn" data-rep="x2">x2</button>
+      <button type="button" class="mini-btn" data-rep="x3">x3</button>
+      <button type="button" class="mini-btn" data-rep="x4">x4</button>
+      <button type="button" class="mini-btn" data-rep="">Sade</button>
+    </div>
+    <div class="ctx-slider-row">
+      <span>Kalınlık:</span>
+      <input type="range" id="ctxBracketSize" min="1.5" max="6" step="0.5" value="2.5">
+      <b id="ctxBracketSizeVal">2.5</b>
+    </div>
+    <div id="ctxActiveBracketControls" style="display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--bd)">
+      <div class="ctx-title" style="margin-bottom:4px">✏️ Seçili Parantezi Düzenle</div>
+      <div class="ctx-btn-row">
+        <button type="button" class="mini-btn" data-editrep="x2">x2</button>
+        <button type="button" class="mini-btn" data-editrep="x3">x3</button>
+        <button type="button" class="mini-btn" data-editrep="custom">Özel...</button>
+        <button type="button" class="mini-btn danger" id="ctxRemoveBracket">🗑️ Kaldır</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ctx-divider"></div>
+
+  <div class="ctx-section">
+    <div class="ctx-title">🖌️ Seçili Metni Boya</div>
+    <div class="ctx-paint-row">
+      <input type="color" id="ctxPaintColor" value="#38BDF8" title="Renk Seç">
+      <button type="button" id="ctxPaintBtn" class="mini-btn on" style="flex:1">Seçimi Boya</button>
+    </div>
+    <div class="ctx-swatches">
+      <button type="button" class="ctx-swatch" data-col="#38BDF8" style="background:#38BDF8" title="Açık Mavi"></button>
+      <button type="button" class="ctx-swatch" data-col="#FACC15" style="background:#FACC15" title="Sarı"></button>
+      <button type="button" class="ctx-swatch" data-col="#4ADE80" style="background:#4ADE80" title="Yeşil"></button>
+      <button type="button" class="ctx-swatch" data-col="#FB923C" style="background:#FB923C" title="Turuncu"></button>
+      <button type="button" class="ctx-swatch" data-col="#E879F9" style="background:#E879F9" title="Mor"></button>
+      <button type="button" class="ctx-swatch" data-col="#F4F4F8" style="background:#F4F4F8" title="Beyaz / Varsayılan"></button>
+    </div>
+  </div>
 </div>
 
 <!-- AÇILIR MENÜLER -->
@@ -207,6 +248,6 @@
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 </body>
 </html>

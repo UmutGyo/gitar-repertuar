@@ -138,7 +138,6 @@ const TOOLBAR_ITEMS = [
   { id: "bScroll", label: "⬇️ Kaydır" },
   { id: "gSpeed", label: "⚡ Kaydırma Hızı (− / +)" },
   { id: "gTon", label: "♭/♯ Transpoze (Ton)" },
-  { id: "gCustomPaint", label: "🖌️ Seçimi Boya (Renk Seçici)" },
   { id: "bRedMode", label: "🔴 Akor Boya" },
   { id: "bAlign", label: "🎯 Hizala" },
   { id: "bChordsPanel", label: "🎹 Akorlar Paneli" },
@@ -421,7 +420,7 @@ const FLAT_TO_SHARP_ROOTS = {
 };
 
 function flatChordToSharp(chordName) {
-  return String(chordName || "").replace(/\b([A-G]b)(?![a-z])/g, (m, root) => FLAT_TO_SHARP_ROOTS[root] || root);
+  return String(chordName || "").replace(/([A-G]b)(?![a-z])/g, (m, root) => FLAT_TO_SHARP_ROOTS[root] || root);
 }
 
 function findEntriesByCandidate(candidateName, allKeys) {
@@ -441,11 +440,9 @@ function getMatchingPngEntries(chordName) {
   if (!chordName) return [];
   const allKeys = Object.keys(pngChordLib).sort((a, b) => a.localeCompare(b, "tr"));
 
-  // 1. Doğrudan akor adıyla ara (Örn: Eb varsa ve kütüphanede Eb yüklüyse)
   const direct = findEntriesByCandidate(chordName, allKeys);
   if (direct.length) return direct;
 
-  // 2. Bemol içeriyorsa otomatik diyez karşılığını ara (Örn: Eb -> D#, Bbm -> A#m)
   const sharpEquiv = flatChordToSharp(chordName);
   if (sharpEquiv !== chordName) {
     return findEntriesByCandidate(sharpEquiv, allKeys);
@@ -1168,10 +1165,13 @@ $("tagf").onclick = e => {
 // --- ŞARKI GÖSTERİMİ & MADDE MADDE SAHNE KADROSU BİLGİSİ ---
 function normalizeNotepadHtml(raw) {
   if (!raw) return "";
-  if (!/<(span|p|br|div|font)\b/i.test(raw)) return esc(raw);
+  if (!/<(span|p|br|div|font)/i.test(raw)) return esc(raw);
   return raw
-    .replace(/\r\n?/g, "\n")
-    .replace(/>\s*\n\s*</g, "><")
+    .replace(/
+?/g, "
+")
+    .replace(/>\s*
+\s*</g, "><")
     .replace(/<p[^>]*>\s*(<br\s*\/?>)?\s*<\/p>/gi, "<br>")
     .replace(/<div[^>]*>\s*(<br\s*\/?>)?\s*<\/div>/gi, "<br>")
     .replace(/<p[^>]*>/gi, "<div>")
@@ -1259,12 +1259,19 @@ ed.oninput = () => {
 };
 ed.onpaste = e => {
   e.preventDefault();
-  const txt = e.clipboardData.getData("text/plain").replace(/\t/g, "    ");
+  const txt = e.clipboardData.getData("text/plain").replace(/	/g, "    ");
   document.execCommand("insertText", false, txt);
 };
 tabEl.oninput = e => upd("tab_not", e.target.value);
 $("bTabTpl").onclick = () => {
-  const tpl = "\n1 e|---||\n2 B|---||\n3 G|---||\n4 D|---||\n5 A|---||\n6 E|---||\n";
+  const tpl = "
+1 e|---||
+2 B|---||
+3 G|---||
+4 D|---||
+5 A|---||
+6 E|---||
+";
   tabEl.value += tpl;
   upd("tab_not", tabEl.value);
 };
@@ -1318,7 +1325,7 @@ const isRedEl = el => {
   let curr = el;
   while (curr && curr !== ed) {
     if (curr.nodeType === 1) {
-      if (curr.dataset?.customPaint === "1") return false;
+      if (curr.dataset?.customPaint === "1" || curr.classList?.contains("repeat-bracket")) return false;
       const rgb = parseHexOrRgbColor(curr.style?.color)
         || parseHexOrRgbColor(curr.getAttribute?.("color"))
         || parseHexOrRgbColor(getComputedStyle(curr).color);
@@ -1546,46 +1553,43 @@ $("tDn").onclick = () => transpose(-1);
 $("tUp").onclick = () => transpose(1);
 $("tRs").onclick = () => transpose(-off);
 
-// --- BAĞIMSIZ SEÇİMLİ METİN BOYAMA (AKOR BOYA'DAN BAĞIMSIZ) ---
-let savedCustomRange = null;
-const customColorInp = $("customPaintColor");
+// --- SAĞ TIK BAĞLAM MENÜSÜ: SOL PARANTEZ (x2, x3...) & SEÇİLİ METİN BOYAMA ---
+const ctxMenu = $("edContextMenu");
+const ctxPaintColor = $("ctxPaintColor");
+const ctxBracketSize = $("ctxBracketSize");
+const ctxBracketSizeVal = $("ctxBracketSizeVal");
+let ctxSavedRange = null;
+let ctxTargetBracket = null;
 
-if (customColorInp) {
-  customColorInp.value = localStorage.customPaintColor || "#38BDF8";
-  customColorInp.oninput = e => {
+if (ctxPaintColor) {
+  ctxPaintColor.value = localStorage.customPaintColor || "#38BDF8";
+  ctxPaintColor.oninput = e => {
     localStorage.customPaintColor = e.target.value;
   };
 }
 
-function captureCustomSelectionRange() {
-  const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
-  const range = sel.getRangeAt(0);
-  if (ed.contains(range.commonAncestorContainer)) {
-    savedCustomRange = range.cloneRange();
-  }
+if (ctxBracketSize) {
+  const savedBrkSize = localStorage.bracketStrokeSize || "2.5";
+  ctxBracketSize.value = savedBrkSize;
+  if (ctxBracketSizeVal) ctxBracketSizeVal.textContent = savedBrkSize;
+  ctxBracketSize.oninput = e => {
+    const val = e.target.value;
+    localStorage.bracketStrokeSize = val;
+    if (ctxBracketSizeVal) ctxBracketSizeVal.textContent = val;
+    if (ctxTargetBracket && document.body.contains(ctxTargetBracket)) {
+      ctxTargetBracket.style.setProperty("--brk-w", val + "px");
+      ctxTargetBracket.style.setProperty("--brk-pad", Math.round(val * 1.2) + "px");
+      upd("sozler", ed.innerHTML);
+    }
+  };
 }
 
-document.addEventListener("selectionchange", captureCustomSelectionRange);
-ed.addEventListener("mouseup", captureCustomSelectionRange);
-ed.addEventListener("touchend", () => setTimeout(captureCustomSelectionRange, 30));
+function closeEdContextMenu() {
+  ctxMenu?.classList.remove("open");
+}
 
-function paintSelectedRangeWithCustomColor() {
-  if (!cur) return showToast("Önce bir şarkı seçin");
-  const sel = window.getSelection();
-  let range = null;
-
-  if (sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-    range = sel.getRangeAt(0).cloneRange();
-  } else if (savedCustomRange && ed.contains(savedCustomRange.commonAncestorContainer) && !savedCustomRange.collapsed) {
-    range = savedCustomRange.cloneRange();
-  }
-
-  if (!range) {
-    return showToast("Önce boyanacak metni seçin");
-  }
-
-  const col = customColorInp ? customColorInp.value : "#38BDF8";
+function paintRangeWithColor(range, col) {
+  if (!cur || !range || range.collapsed) return showToast("Önce boyanacak metni seçin");
   const span = document.createElement("span");
   span.dataset.customPaint = "1";
   span.style.color = col;
@@ -1600,22 +1604,158 @@ function paintSelectedRangeWithCustomColor() {
     range.insertNode(span);
     ed.normalize();
   } catch {
+    const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
     document.execCommand("styleWithCSS", false, true);
     document.execCommand("foreColor", false, col);
   }
 
-  if (sel) sel.removeAllRanges();
-  savedCustomRange = null;
+  window.getSelection()?.removeAllRanges();
+  ctxSavedRange = null;
   upd("sozler", ed.innerHTML);
   showToast("Seçili metin boyandı");
 }
 
-$("bCustomPaint")?.addEventListener("pointerdown", e => {
+function applyLeftBracketToRange(range, repText = "x2", strokeW = "2.5") {
+  if (!cur || !range || range.collapsed) return showToast("Önce parantezlenecek satırları seçin");
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "repeat-bracket";
+  wrapper.dataset.rep = repText;
+  wrapper.style.setProperty("--brk-w", strokeW + "px");
+  wrapper.style.setProperty("--brk-pad", Math.round(+strokeW * 1.2) + "px");
+
+  try {
+    const frag = range.extractContents();
+    frag.querySelectorAll(".repeat-bracket").forEach(old => {
+      while (old.firstChild) old.parentNode.insertBefore(old.firstChild, old);
+      old.remove();
+    });
+    wrapper.appendChild(frag);
+    range.insertNode(wrapper);
+    ed.normalize();
+  } catch {
+    showToast("Seçim parantezlenemedi, lütfen satırları baştan sona seçin");
+    return;
+  }
+
+  window.getSelection()?.removeAllRanges();
+  ctxSavedRange = null;
+  upd("sozler", ed.innerHTML);
+  showToast(repText ? `Sol parantez (${repText}) eklendi` : "Sol parantez eklendi");
+}
+
+function removeRepeatBracket(bracketEl) {
+  if (!bracketEl || !bracketEl.parentNode) return;
+  const parent = bracketEl.parentNode;
+  while (bracketEl.firstChild) {
+    parent.insertBefore(bracketEl.firstChild, bracketEl);
+  }
+  bracketEl.remove();
+  parent.normalize();
+  upd("sozler", ed.innerHTML);
+  showToast("Parantez kaldırıldı");
+}
+
+ed.addEventListener("contextmenu", e => {
+  if (!cur || document.body.classList.contains("stage") || alignMode) return;
+  const sel = window.getSelection();
+  const hasSelection = sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer);
+  const clickedBracket = e.target.closest(".repeat-bracket");
+
+  if (!hasSelection && !clickedBracket) return;
+
   e.preventDefault();
-  captureCustomSelectionRange();
-  paintSelectedRangeWithCustomColor();
+  e.stopPropagation();
+
+  ctxSavedRange = hasSelection ? sel.getRangeAt(0).cloneRange() : null;
+  ctxTargetBracket = clickedBracket || null;
+
+  const activeCtrl = $("ctxActiveBracketControls");
+  if (activeCtrl) {
+    activeCtrl.style.display = ctxTargetBracket ? "block" : "none";
+  }
+  if (ctxTargetBracket && ctxBracketSize) {
+    const curW = parseFloat(ctxTargetBracket.style.getPropertyValue("--brk-w")) || 2.5;
+    ctxBracketSize.value = String(curW);
+    if (ctxBracketSizeVal) ctxBracketSizeVal.textContent = String(curW);
+  }
+
+  ctxMenu.classList.add("open");
+  const mw = ctxMenu.offsetWidth || 245;
+  const mh = ctxMenu.offsetHeight || 220;
+  const left = Math.max(8, Math.min(window.innerWidth - mw - 8, e.clientX));
+  const top = Math.max(8, Math.min(window.innerHeight - mh - 8, e.clientY));
+  ctxMenu.style.left = left + "px";
+  ctxMenu.style.top = top + "px";
+});
+
+ctxMenu?.addEventListener("pointerdown", e => e.stopPropagation());
+ctxMenu?.addEventListener("click", e => {
+  e.stopPropagation();
+
+  const repBtn = e.target.closest("[data-rep]");
+  if (repBtn) {
+    const repVal = repBtn.dataset.rep;
+    const strokeW = ctxBracketSize ? ctxBracketSize.value : "2.5";
+    if (ctxSavedRange && !ctxSavedRange.collapsed) {
+      applyLeftBracketToRange(ctxSavedRange, repVal, strokeW);
+    } else if (ctxTargetBracket) {
+      ctxTargetBracket.dataset.rep = repVal;
+      upd("sozler", ed.innerHTML);
+      showToast(`Tekrar etiketi güncellendi: ${repVal || "Sade"}`);
+    } else {
+      showToast("Önce parantezlenecek metni seçin");
+    }
+    closeEdContextMenu();
+    return;
+  }
+
+  const editRepBtn = e.target.closest("[data-editrep]");
+  if (editRepBtn && ctxTargetBracket) {
+    let val = editRepBtn.dataset.editrep;
+    if (val === "custom") {
+      const inp = prompt("Tekrar yazısı (Örn: x5, Nakarat x2):", ctxTargetBracket.dataset.rep || "x2");
+      if (inp === null) return;
+      val = inp.trim();
+    }
+    ctxTargetBracket.dataset.rep = val;
+    upd("sozler", ed.innerHTML);
+    showToast(`Parantez güncellendi: ${val || "Sade"}`);
+    closeEdContextMenu();
+    return;
+  }
+
+  if (e.target.closest("#ctxRemoveBracket") && ctxTargetBracket) {
+    removeRepeatBracket(ctxTargetBracket);
+    ctxTargetBracket = null;
+    closeEdContextMenu();
+    return;
+  }
+
+  if (e.target.closest("#ctxPaintBtn")) {
+    const col = ctxPaintColor ? ctxPaintColor.value : "#38BDF8";
+    paintRangeWithColor(ctxSavedRange, col);
+    closeEdContextMenu();
+    return;
+  }
+
+  const sw = e.target.closest(".ctx-swatch");
+  if (sw) {
+    const col = sw.dataset.col;
+    if (ctxPaintColor) ctxPaintColor.value = col;
+    localStorage.customPaintColor = col;
+    paintRangeWithColor(ctxSavedRange, col);
+    closeEdContextMenu();
+  }
+});
+
+document.addEventListener("pointerdown", e => {
+  if (ctxMenu && !ctxMenu.contains(e.target)) closeEdContextMenu();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeEdContextMenu();
 });
 
 // --- AKOR BOYA (ORİJİNAL) ---
@@ -1665,7 +1805,7 @@ function colorAllSelectedRed() {
     showToast("Önce boyanacak akoru metin içinden seçin");
     return;
   }
-  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = word.replace(/[.*+?^${}()|[\]\]/g, "\$&");
   const rx = new RegExp(`(?<![A-Za-z0-9#bçğıöşüÇĞİÖŞÜ])${escaped}(?![A-Za-z0-9#bçğıöşüÇĞİÖŞÜ])`, "g");
 
   const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
@@ -1698,7 +1838,7 @@ function colorAllSelectedRed() {
   showToast(`"${word}" (${count} eşleşme) kırmızıya boyandı`);
 }
 
-// --- MİLİMETRİK AKOR HİZALAMA (SABİT MOBİL BAR + PC SAĞ/SOL OK TUŞLARI + KLONLAMA FİX) ---
+// --- MİLİMETRİK AKOR HİZALAMA ---
 let lastPointerType = "mouse";
 ed.addEventListener("pointerdown", e => {
   lastPointerType = e.pointerType || "mouse";
@@ -1831,7 +1971,7 @@ function updateGhostPos(clientX, clientY) {
   if (!alignMode || !alignSel || alignIsTouch) return;
   const wrapRect = $("edWrap").getBoundingClientRect();
   const edStyle = getComputedStyle(ed);
-  const padL = parseFloat(edStyle.paddingLeft) || 16;
+  const padL = parseFloat(edStyle.paddingLeft) || 24;
   const padT = parseFloat(edStyle.paddingTop) || 12;
   const { cw, lh } = getCharMetrics();
 
@@ -1859,7 +1999,6 @@ ed.addEventListener("click", e => {
   const isTouch = lastPointerType === "touch";
   const targetSpan = e.target.closest("span, font");
 
-  // Parmakla dokunulduğunda: akoru seç ve alt-ortada SABİT ◀ ▶ barını aç
   if (isTouch) {
     if (targetSpan && isRedEl(targetSpan)) {
       clearAlignSel();
@@ -1874,7 +2013,6 @@ ed.addEventListener("click", e => {
     return;
   }
 
-  // Fare veya Kalem (pen) ile tıklandığında: seçim yoksa seç (hem tıklama hem ←/→ ok tuşları aktif olur)
   if (!alignSel) {
     if (targetSpan && isRedEl(targetSpan)) {
       alignSel = { el: targetSpan, text: targetSpan.textContent.trim() };
@@ -1886,13 +2024,11 @@ ed.addEventListener("click", e => {
     return;
   }
 
-  // Eğer seçili akorun kendisine tekrar tıklandıysa klonlama/taşıma yapma, seçimi bırak
   if (targetSpan && (targetSpan === alignSel.el || alignSel.el.contains(targetSpan))) {
     clearAlignSel();
     return;
   }
 
-  // Farklı bir kırmızı akora tıklandıysa seçimi ona geçir
   if (targetSpan && isRedEl(targetSpan)) {
     clearAlignSel();
     alignSel = { el: targetSpan, text: targetSpan.textContent.trim() };
@@ -1903,11 +2039,10 @@ ed.addEventListener("click", e => {
     return;
   }
 
-  // Klonlamayı önleyen temiz taşıma işlemi
   pushAlignHistory();
   const { cw } = getCharMetrics();
   const edStyle = getComputedStyle(ed);
-  const padL = parseFloat(edStyle.paddingLeft) || 16;
+  const padL = parseFloat(edStyle.paddingLeft) || 24;
   const edRect = ed.getBoundingClientRect();
   const clickCol = Math.max(0, Math.round((e.clientX - edRect.left - padL + ed.scrollLeft) / cw));
 
@@ -1920,7 +2055,6 @@ ed.addEventListener("click", e => {
     targetLineEl = targetLineEl.parentElement;
   }
 
-  // Eski düğümü DOM'dan tamamen çıkar ve yerine boşluk koy
   const oldParent = oldEl.parentNode;
   if (oldParent) {
     oldParent.replaceChild(document.createTextNode(" ".repeat(chordText.length)), oldEl);
@@ -2016,7 +2150,7 @@ $("bFind").onclick = () => {
     if (!findTxt) return alert("Aranacak metni girin.");
     const repTxt = $("fRep").value;
     const flags = $("fCase").checked ? "g" : "gi";
-    const escaped = findTxt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const escaped = findTxt.replace(/[.*+?^${}()|[\]\]/g, "\$&");
     const rx = new RegExp(escaped, flags);
     const useCol = $("fUseCol").checked;
     const colVal = $("fCol").value;
@@ -2093,7 +2227,7 @@ $("bListFont").onclick = () => {
   };
 };
 
-// --- ÇALIŞMA DEFTERİ (SÜRÜKLENEBİLİR, KENARDAN/KÖŞEDEN BOYUTLANDIRILABİLİR & CTRL+SCROLL ZOOM) ---
+// --- ÇALIŞMA DEFTERİ ---
 function setupFloatingNotebookDialog(dlg) {
   dlg.classList.add("nb-floating");
   let geom = {};
@@ -2302,7 +2436,14 @@ $("bNb").onclick = () => {
     };
     $("nbTpl").onclick = () => {
       activePage.focus();
-      document.execCommand("insertText", false, "\n1 e|---||\n2 B|---||\n3 G|---||\n4 D|---||\n5 A|---||\n6 E|---||\n");
+      document.execCommand("insertText", false, "
+1 e|---||
+2 B|---||
+3 G|---||
+4 D|---||
+5 A|---||
+6 E|---||
+");
       saveNbState();
     };
     $("nbChk").onclick = () => {
@@ -2311,8 +2452,10 @@ $("bNb").onclick = () => {
       saveNbState();
     };
     $("nbNum").onclick = () => {
-      const lines = activePage.innerText.split("\n").filter(x => x.trim());
-      activePage.innerText = lines.map((l, i) => `${i + 1}. ${l.replace(/^\d+\.\s*/, "")}`).join("\n");
+      const lines = activePage.innerText.split("
+").filter(x => x.trim());
+      activePage.innerText = lines.map((l, i) => `${i + 1}. ${l.replace(/^\d+\.\s*/, "")}`).join("
+");
       saveNbState();
     };
     dlg.querySelectorAll("[data-nbc]").forEach(b => b.onclick = () => {
@@ -2468,7 +2611,6 @@ $("bKey").onclick = () => {
   showToast(keyMode ? "Kısayol Modu AÇIK (Yazma kilitlendi, tüm tuşlar kısayol)" : "Kısayol Modu Kapalı");
 };
 
-// KISAYOL MODU AÇIKKEN HER TÜRLÜ YAZMA/DÜZENLEME EYLEMİNİ ENGELLE VE KISAYOLA ODAKLA
 ed.addEventListener("beforeinput", e => {
   if (keyMode) e.preventDefault();
 });
@@ -2477,7 +2619,6 @@ tabEl.addEventListener("beforeinput", e => {
 });
 
 document.addEventListener("keydown", e => {
-  // Hizalama modu açıkken seçili akoru PC'de Sağ / Sol ok tuşlarıyla kaydır
   if (alignMode && alignSel && !e.ctrlKey && !e.altKey && !e.metaKey && !$("dlg").open) {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
@@ -2608,7 +2749,7 @@ $("mfile").onchange = async e => {
   showToast(`Birleştirildi: ${Object.keys(web).length} güncel şarkı`);
 };
 
-// --- SAHNE KADROSU (KAYDIRILABİLİR PENCERE + SABİT ALT KAYDET ÇUBUĞU) ---
+// --- SAHNE KADROSU ---
 const ICONS = ["🎤", "🎸", "⚡", "🎙️", "🥁", "🎹", "🎻", "🎷", "🎺", "🪕", "🎧", "🔥"];
 const DEF_ROLES = [
   { icon: "🎤", title: "Solist" },
@@ -2728,7 +2869,7 @@ $("bLine").onclick = () => {
   dlg.showModal();
 };
 
-// --- TAM EKRAN (TABLET / TELEFON / PC) ---
+// --- TAM EKRAN ---
 $("bFull").onclick = async () => {
   try {
     if (!document.fullscreenElement) {
@@ -2747,7 +2888,7 @@ document.addEventListener("fullscreenchange", () => {
   $("bFull")?.classList.toggle("on", Boolean(document.fullscreenElement));
 });
 
-// --- SPOTIFY ÇALMA LİSTESİ ENTEGRASYONU (PKCE + 2026 /items & /tracks DESTEĞİ) ---
+// --- SPOTIFY ÇALMA LİSTESİ ENTEGRASYONU ---
 const SPOTIFY_CLIENT_ID = "25114ccb416e4c9eb92bffe7840d4b27";
 const DEFAULT_SPOTIFY_PLAYLIST_ID = "4CdILNt6bpJVk09SQ8uAVi";
 const SPOTIFY_REDIRECT_URI = `${window.location.origin}${window.location.pathname}`;
