@@ -138,6 +138,7 @@ const TOOLBAR_ITEMS = [
   { id: "bScroll", label: "⬇️ Kaydır" },
   { id: "gSpeed", label: "⚡ Kaydırma Hızı (− / +)" },
   { id: "gTon", label: "♭/♯ Transpoze (Ton)" },
+  { id: "gCustomPaint", label: "🖌️ Seçimi Boya (Renk Seçici)" },
   { id: "bRedMode", label: "🔴 Akor Boya" },
   { id: "bAlign", label: "🎯 Hizala" },
   { id: "bChordsPanel", label: "🎹 Akorlar Paneli" },
@@ -1545,216 +1546,76 @@ $("tDn").onclick = () => transpose(-1);
 $("tUp").onclick = () => transpose(1);
 $("tRs").onclick = () => transpose(-off);
 
-// --- SAĞ TIK / MOBİL DOKUNMATİK BAĞLAM MENÜSÜ (RENKLENDİRME + TEKRAR PARANTEZİ ×2) ---
-let ctxSavedRange = null;
-let ctxTargetBracket = null;
+// --- BAĞIMSIZ SEÇİMLİ METİN BOYAMA (AKOR BOYA'DAN BAĞIMSIZ) ---
+let savedCustomRange = null;
+const customColorInp = $("customPaintColor");
 
-function closeCtxMenu() {
-  $("ctxMenu")?.classList.remove("open");
+if (customColorInp) {
+  customColorInp.value = localStorage.customPaintColor || "#38BDF8";
+  customColorInp.oninput = e => {
+    localStorage.customPaintColor = e.target.value;
+  };
 }
 
-function updateMobileSelBtn() {
-  const btn = $("bMobileSelMenu");
-  if (!btn) return;
-  if (!cur || alignMode || keyMode) {
-    btn.classList.remove("show");
-    return;
-  }
+function captureCustomSelectionRange() {
   const sel = window.getSelection();
-  const hasText = sel && sel.rangeCount > 0 && !sel.isCollapsed && sel.toString().trim().length > 0 && ed.contains(sel.getRangeAt(0).commonAncestorContainer);
-  const insideBracket = sel && sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)?.closest?.(".repeat-bracket");
-  btn.classList.toggle("show", Boolean(hasText || insideBracket));
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+  const range = sel.getRangeAt(0);
+  if (ed.contains(range.commonAncestorContainer)) {
+    savedCustomRange = range.cloneRange();
+  }
 }
 
-document.addEventListener("selectionchange", () => {
-  const sel = window.getSelection();
-  if (sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-    ctxSavedRange = sel.getRangeAt(0).cloneRange();
-  }
-  updateMobileSelBtn();
-});
+document.addEventListener("selectionchange", captureCustomSelectionRange);
+ed.addEventListener("mouseup", captureCustomSelectionRange);
+ed.addEventListener("touchend", () => setTimeout(captureCustomSelectionRange, 30));
 
-function openEditorContextMenu(clientX, clientY, targetNode = null) {
-  if (!cur || alignMode || keyMode || document.body.classList.contains("stage")) return false;
+function paintSelectedRangeWithCustomColor() {
+  if (!cur) return showToast("Önce bir şarkı seçin");
   const sel = window.getSelection();
   let range = null;
+
   if (sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
     range = sel.getRangeAt(0).cloneRange();
-    ctxSavedRange = range.cloneRange();
-  } else if (ctxSavedRange && ed.contains(ctxSavedRange.commonAncestorContainer) && !ctxSavedRange.collapsed) {
-    range = ctxSavedRange.cloneRange();
+  } else if (savedCustomRange && ed.contains(savedCustomRange.commonAncestorContainer) && !savedCustomRange.collapsed) {
+    range = savedCustomRange.cloneRange();
   }
 
-  const probeEl = targetNode ? (targetNode.nodeType === 1 ? targetNode : targetNode.parentElement) : null;
-  const anchorEl = sel?.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement) : null;
-  ctxTargetBracket = probeEl?.closest?.(".repeat-bracket") || anchorEl?.closest?.(".repeat-bracket") || null;
-
-  const hasSel = Boolean(range && range.toString().trim().length > 0);
-  if (!hasSel && !ctxTargetBracket) return false;
-
-  $("ctxSelSection").classList.toggle("hide", !hasSel);
-  $("ctxBrkSection").classList.toggle("hide", !ctxTargetBracket);
-
-  const menu = $("ctxMenu");
-  menu.classList.add("open");
-  const mw = menu.offsetWidth || 225;
-  const mh = menu.offsetHeight || 220;
-  const left = Math.max(8, Math.min(window.innerWidth - mw - 8, clientX));
-  const top = Math.max(8, Math.min(window.innerHeight - mh - 8, clientY));
-  menu.style.left = left + "px";
-  menu.style.top = top + "px";
-  return true;
-}
-
-ed.addEventListener("contextmenu", e => {
-  if (openEditorContextMenu(e.clientX, e.clientY, e.target)) {
-    e.preventDefault();
+  if (!range) {
+    return showToast("Önce boyanacak metni seçin");
   }
-});
 
-$("bMobileSelMenu")?.addEventListener("pointerdown", e => {
-  e.preventDefault();
-  e.stopPropagation();
-  const r = e.currentTarget.getBoundingClientRect();
-  openEditorContextMenu(r.left, r.top - 180);
-});
-
-document.addEventListener("pointerdown", e => {
-  const menu = $("ctxMenu");
-  if (menu && menu.classList.contains("open") && !menu.contains(e.target) && e.target.id !== "bMobileSelMenu") {
-    closeCtxMenu();
-  }
-});
-
-function applyColorToCtxSelection(col) {
-  if (!ctxSavedRange || !ed.contains(ctxSavedRange.commonAncestorContainer)) return;
+  const col = customColorInp ? customColorInp.value : "#38BDF8";
   const span = document.createElement("span");
   span.dataset.customPaint = "1";
   span.style.color = col;
+
   try {
-    const frag = ctxSavedRange.extractContents();
+    const frag = range.extractContents();
     frag.querySelectorAll("span, font").forEach(el => {
       el.style.color = col;
       el.dataset.customPaint = "1";
     });
     span.appendChild(frag);
-    ctxSavedRange.insertNode(span);
+    range.insertNode(span);
     ed.normalize();
   } catch {
-    const sel = window.getSelection();
     sel.removeAllRanges();
-    sel.addRange(ctxSavedRange);
+    sel.addRange(range);
     document.execCommand("styleWithCSS", false, true);
     document.execCommand("foreColor", false, col);
   }
-  window.getSelection()?.removeAllRanges();
-  ctxSavedRange = null;
-  updateMobileSelBtn();
+
+  if (sel) sel.removeAllRanges();
+  savedCustomRange = null;
   upd("sozler", ed.innerHTML);
-  showToast("Seçili metin renklendirildi");
+  showToast("Seçili metin boyandı");
 }
 
-function resetColorInCtxSelection() {
-  if (!ctxSavedRange || !ed.contains(ctxSavedRange.commonAncestorContainer)) return;
-  try {
-    const frag = ctxSavedRange.extractContents();
-    frag.querySelectorAll("span, font").forEach(el => {
-      el.style.color = "";
-      delete el.dataset.customPaint;
-    });
-    ctxSavedRange.insertNode(frag);
-    ed.normalize();
-  } catch {}
-  window.getSelection()?.removeAllRanges();
-  ctxSavedRange = null;
-  updateMobileSelBtn();
-  upd("sozler", ed.innerHTML);
-  renderChordDiagrams();
-  showToast("Metin rengi sıfırlandı");
-}
-
-function wrapCtxSelectionInRepeatBracket() {
-  if (!ctxSavedRange || !ed.contains(ctxSavedRange.commonAncestorContainer)) return;
-  const countStr = prompt("Tekrar sayısı (Örn: 2, 3, 4):", "2");
-  if (!countStr) return;
-  const num = Math.max(2, Math.min(99, parseInt(countStr, 10) || 2));
-
-  const box = document.createElement("div");
-  box.className = "repeat-bracket";
-  box.dataset.repeat = `×${num}`;
-  box.dataset.bcolor = "cyan";
-
-  try {
-    const frag = ctxSavedRange.extractContents();
-    box.appendChild(frag);
-    ctxSavedRange.insertNode(box);
-    ed.normalize();
-  } catch {
-    showToast("Seçim paranteze alınamadı");
-    return;
-  }
-  window.getSelection()?.removeAllRanges();
-  ctxSavedRange = null;
-  updateMobileSelBtn();
-  upd("sozler", ed.innerHTML);
-  showToast(`Tekrar parantezi (×${num}) eklendi`);
-}
-
-function removeRepeatBracket(brkEl) {
-  if (!brkEl || !brkEl.parentNode) return;
-  const parent = brkEl.parentNode;
-  while (brkEl.firstChild) {
-    parent.insertBefore(brkEl.firstChild, brkEl);
-  }
-  parent.removeChild(brkEl);
-  ed.normalize();
-  ctxTargetBracket = null;
-  updateMobileSelBtn();
-  upd("sozler", ed.innerHTML);
-  showToast("Tekrar parantezi kaldırıldı");
-}
-
-$("ctxMenu")?.addEventListener("click", e => {
-  e.stopPropagation();
-  const sw = e.target.closest(".ctx-swatch");
-  if (sw) {
-    applyColorToCtxSelection(sw.dataset.col);
-    closeCtxMenu();
-    return;
-  }
-  const bsw = e.target.closest(".ctx-bswatch");
-  if (bsw && ctxTargetBracket) {
-    ctxTargetBracket.dataset.bcolor = bsw.dataset.bcol;
-    upd("sozler", ed.innerHTML);
-    closeCtxMenu();
-    showToast("Parantez rengi güncellendi");
-    return;
-  }
-  const actBtn = e.target.closest("[data-ctx]");
-  if (!actBtn) return;
-  const act = actBtn.dataset.ctx;
-  if (act === "resetColor") {
-    resetColorInCtxSelection();
-  } else if (act === "bracket") {
-    wrapCtxSelectionInRepeatBracket();
-  } else if (act === "brkCount" && ctxTargetBracket) {
-    const curVal = (ctxTargetBracket.dataset.repeat || "×2").replace(/[^\d]/g, "") || "2";
-    const nextStr = prompt("Yeni tekrar sayısı:", curVal);
-    if (nextStr) {
-      const num = Math.max(2, Math.min(99, parseInt(nextStr, 10) || 2));
-      ctxTargetBracket.dataset.repeat = `×${num}`;
-      upd("sozler", ed.innerHTML);
-      showToast(`Tekrar sayısı ×${num} yapıldı`);
-    }
-  } else if (act === "brkRemove" && ctxTargetBracket) {
-    removeRepeatBracket(ctxTargetBracket);
-  }
-  closeCtxMenu();
-});
-
-$("ctxCustomCol")?.addEventListener("change", e => {
-  applyColorToCtxSelection(e.target.value);
-  closeCtxMenu();
+$("bCustomPaint")?.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  captureCustomSelectionRange();
+  paintSelectedRangeWithCustomColor();
 });
 
 // --- AKOR BOYA (ORİJİNAL) ---
