@@ -1556,6 +1556,7 @@ let ctxRange = null;      // menü açılırken seçili metin
 let ctxTarget = null;     // düzenlenen mevcut parantez (span.brk)
 let brkNewRep = localStorage.brkRep ?? "x2";
 let brkNewSz = clampN(+localStorage.brkSz || 3, 1, 6);
+let brkNewColor = localStorage.brkColor || "";
 
 function currentEdRange() {
   const sel = window.getSelection();
@@ -1604,6 +1605,7 @@ function addBracket() {
   span.className = "brk";
   span.dataset.rep = brkNewRep;
   span.dataset.sz = String(brkNewSz);
+  if (brkNewColor) span.dataset.c = brkNewColor;
   try {
     span.appendChild(range.extractContents());
     range.insertNode(span);
@@ -1640,6 +1642,14 @@ function repRowHtml(act, curRep) {
     `<button data-act="${act}" data-v="__custom" class="${custom ? "on" : ""}" title="Özel yazı">✎${custom ? " " + esc(curRep) : ""}</button></div>`;
 }
 
+function brkColorRowHtml(act, curCol) {
+  return `<div class="ctx-sw">${PAINT_SWATCHES.map(c => `<button class="ctx-swb" data-act="${act}" data-v="${c}" style="background:${c}${curCol === c ? ";outline:2px solid var(--fg)" : ""}" title="${c}"></button>`).join("")}</div>
+    <div class="ctx-row">
+      <button data-act="${act}" data-v="" class="${curCol ? "" : "on"}">Varsayılan renk</button>
+      <input type="color" class="brkColorInp" data-act="${act}" value="${curCol || "#00ACC1"}" title="Özel parantez rengi">
+    </div>`;
+}
+
 function renderCtx() {
   const col = getPaintColor();
   let h = "";
@@ -1651,8 +1661,10 @@ function renderCtx() {
         <input type="color" id="customPaintColor" value="${col}" title="Özel renk seç ve boya">
       </div>
       <div class="ctx-sep"></div>
-      <div class="ctx-title">［ Yan Parantez Ekle (sağda yazı)</div>
+      <div class="ctx-title">［ Yan Parantez Ekle (solda yazı)</div>
       ${repRowHtml("newRep", brkNewRep)}
+      <div class="ctx-title">Parantez rengi</div>
+      ${brkColorRowHtml("newCol", brkNewColor)}
       <div class="ctx-row"><button data-act="newSzDn">−</button><span>Boyut ${brkNewSz}</span><button data-act="newSzUp">+</button></div>
       <button class="wide on" data-act="addBrk">［ Seçili Yere Parantez Ekle</button>`;
   }
@@ -1662,6 +1674,8 @@ function renderCtx() {
     if (h) h += `<div class="ctx-sep"></div>`;
     h += `<div class="ctx-title">［ Bu Parantezi Düzenle</div>
       ${repRowHtml("editRep", rep)}
+      <div class="ctx-title">Parantez rengi</div>
+      ${brkColorRowHtml("editCol", ctxTarget.dataset.c || "")}
       <div class="ctx-row"><button data-act="editSzDn">−</button><span>Boyut ${sz}</span><button data-act="editSzUp">+</button></div>
       <button class="wide danger" data-act="delBrk">🗑️ Parantezi Kaldır</button>`;
   }
@@ -1712,8 +1726,17 @@ ctxMenu.addEventListener("mousedown", e => { if (e.target.tagName !== "INPUT") e
 ctxMenu.addEventListener("input", e => {
   if (e.target.id === "customPaintColor") setPaintColor(e.target.value);
 });
+function applyBrkColor(act, col) {
+  if (act === "newCol") {
+    brkNewColor = col; localStorage.brkColor = col; renderCtx();
+  } else if (act === "editCol" && ctxTarget) {
+    if (col) ctxTarget.dataset.c = col; else delete ctxTarget.dataset.c;
+    upd("sozler", ed.innerHTML); scheduleBrackets(true); renderCtx();
+  }
+}
 ctxMenu.addEventListener("change", e => {
   if (e.target.id === "customPaintColor") doPaint(e.target.value);
+  else if (e.target.classList.contains("brkColorInp")) applyBrkColor(e.target.dataset.act, e.target.value);
 });
 ctxMenu.addEventListener("click", e => {
   const b = e.target.closest("button");
@@ -1722,6 +1745,7 @@ ctxMenu.addEventListener("click", e => {
   const act = b.dataset.act;
   switch (act) {
     case "paintLast": doPaint(getPaintColor()); break;
+    case "newCol": case "editCol": applyBrkColor(act, b.dataset.v); break;
     case "newRep": {
       let v = b.dataset.v;
       if (v === "__custom") { v = askCustomRep(brkNewRep); if (v === null) return; }
@@ -1842,11 +1866,19 @@ function renderBrackets(fullPad) {
     return { s, sz, w: 4 + sz * 2, t: Math.max(1.5, sz * 0.7), depth: brkDepth(s) };
   });
 
+  const edFont = parseFloat(getComputedStyle(ed).fontSize) || 16;
+  dims.forEach(d => {
+    d.rep = d.s.dataset.rep || "";
+    d.fs = Math.max(11, edFont * (0.5 + d.sz * 0.1));
+    d.lw = d.rep ? Math.ceil(d.rep.length * d.fs * 0.62) + 4 : 0;
+    d.slot = d.lw + (d.lw ? 3 : 0) + d.w + 3;
+  });
+
   if (fullPad) {
     ed.classList.remove("has-brk");
     if (dims.length) {
       const base = parseFloat(getComputedStyle(ed).paddingLeft) || 16;
-      const need = Math.max(...dims.map(d => 4 + (d.depth + 1) * (d.w + 3))) + 4;
+      const need = Math.max(...dims.map(d => 4 + (d.depth + 1) * d.slot)) + 4;
       if (need > base) {
         ed.style.setProperty("--brk-pad", need + "px");
         ed.classList.add("has-brk");
@@ -1856,14 +1888,15 @@ function renderBrackets(fullPad) {
   if (!dims.length) return;
 
   const wr = brkLayer.getBoundingClientRect();
-  const edFont = parseFloat(getComputedStyle(ed).fontSize) || 16;
   const frag = document.createDocumentFragment();
   const openFor = (span, ev) => { ev.preventDefault(); ev.stopPropagation(); openCtx(ev.clientX, ev.clientY, null, span); };
 
-  dims.forEach(({ s, sz, w, t, depth }) => {
+  dims.forEach(({ s, w, t, depth, rep, fs, lw, slot }) => {
     const g = brkGeom(s);
     if (!g) return;
-    const x = 3 + depth * (w + 3);
+    const col = s.dataset.c || "";
+    const x0 = 3 + depth * slot;                 // etiket başlangıcı
+    const x = x0 + (lw ? lw + 3 : 0);            // parantez çizgisi
     const y = g.top - wr.top, h = g.bottom - g.top;
 
     const hit = document.createElement("div");
@@ -1873,20 +1906,17 @@ function renderBrackets(fullPad) {
     const line = document.createElement("div");
     line.className = "brk-line";
     const rad = Math.min(w, 8);
-    line.style.cssText = `width:${w}px;border-width:${t}px 0 ${t}px ${t}px;border-radius:${rad}px 0 0 ${rad}px`;
+    line.style.cssText = `width:${w}px;border-width:${t}px 0 ${t}px ${t}px;border-radius:${rad}px 0 0 ${rad}px` + (col ? `;border-color:${col}` : "");
     hit.appendChild(line);
     hit.onclick = ev => openFor(s, ev);
     hit.oncontextmenu = ev => openFor(s, ev);
     frag.appendChild(hit);
 
-    const rep = s.dataset.rep || "";
     if (rep) {
       const lb = document.createElement("div");
       lb.className = "brk-rep";
       lb.textContent = rep;
-      const fs = Math.max(11, edFont * (0.5 + sz * 0.1));
-      const lh = g.last.bottom - g.last.top;
-      lb.style.cssText = `left:${Math.min(g.last.right - wr.left + 8, wr.width - 44)}px;top:${g.last.top - wr.top}px;height:${lh}px;font-size:${fs}px`;
+      lb.style.cssText = `left:${x0}px;width:${lw}px;justify-content:flex-end;top:${y + h / 2 - fs}px;height:${fs * 2}px;font-size:${fs}px` + (col ? `;color:${col}` : "");
       lb.onclick = ev => openFor(s, ev);
       lb.oncontextmenu = ev => openFor(s, ev);
       frag.appendChild(lb);

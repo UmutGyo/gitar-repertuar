@@ -1214,7 +1214,7 @@ body.view-pc #rightDock {
 #ctxMenu button.wide { width: 100%; }
 #ctxMenu .ctx-sw { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; background: transparent; border: none; }
 #ctxMenu .ctx-swb { min-height: 24px; height: 24px; padding: 0; border-radius: 6px; border: 1px solid var(--bd); }
-#ctxMenu .ctx-swb:hover { transform: scale(1.15); border-color: var(--fg); }
+#ctxMenu .ctx-swb.on, #ctxMenu .ctx-swb:hover { transform: scale(1.15); border-color: var(--fg); }
 #ctxMenu .ctx-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--fg); vertical-align: -1px; margin-left: 4px; }
 #ctxMenu input[type="color"] {
   width: 38px; min-width: 38px; height: 30px; min-height: 30px; padding: 1px;
@@ -1241,4 +1241,5 @@ body.view-pc #rightDock {
 
 /* PDF ÇIKTISINDA PARANTEZ (SADELEŞTİRİLMİŞ) */
 #printArea .brk { border-left: 2px solid #000; padding-left: 5px; }
+#printArea .brk[data-c] { border-left-color: inherit; }
 #printArea .brk:not([data-rep=""])::after { content: " " attr(data-rep); font-weight: 700; }
