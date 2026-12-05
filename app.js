@@ -1617,13 +1617,21 @@ function openEditorCtxMenuAt(clientX, clientY, targetNode = null) {
 
   $("ctxBracketBtn").style.display = range ? "flex" : "none";
   $("ctxUnbracketBtn").style.display = existingBlock ? "flex" : "none";
+  if ($("ctxBracketColorBox")) {
+    $("ctxBracketColorBox").style.display = existingBlock ? "flex" : "none";
+  }
   window._ctxTargetBlock = existingBlock || null;
+
+  if (existingBlock && $("bracketPaintColor")) {
+    const curCol = existingBlock.style.getPropertyValue("--rep-col").trim();
+    if (curCol && curCol.startsWith("#")) $("bracketPaintColor").value = curCol;
+  }
 
   closeAllDropdowns();
   editorCtxMenu.classList.add("open");
 
-  const mw = editorCtxMenu.offsetWidth || 220;
-  const mh = editorCtxMenu.offsetHeight || 190;
+  const mw = editorCtxMenu.offsetWidth || 225;
+  const mh = editorCtxMenu.offsetHeight || 220;
   const left = Math.max(8, Math.min(window.innerWidth - mw - 8, clientX));
   const top = Math.max(8, Math.min(window.innerHeight - mh - 8, clientY));
   editorCtxMenu.style.left = left + "px";
@@ -1646,68 +1654,113 @@ touchSelTrigger?.addEventListener("pointerdown", e => {
   e.preventDefault();
   e.stopPropagation();
   const r = touchSelTrigger.getBoundingClientRect();
-  openEditorCtxMenuAt(r.left, r.top - 195);
+  openEditorCtxMenuAt(r.left, r.top - 220);
 });
 
 editorCtxMenu?.addEventListener("click", e => e.stopPropagation());
 
-// --- PARANTEZLE (x2 TEKRAR BLOĞU) ---
+// --- SADECE SEÇİLİ SATIRLARI PARANTEZLE (x2 TEKRAR BLOĞU) ---
+function expandRangeToExactLines(range) {
+  const r = range.cloneRange();
+
+  // 1. Başlangıç noktasını satır başına (en yakın \n, <br> veya blok başına) çek
+  let sc = r.startContainer;
+  let so = r.startOffset;
+  if (sc.nodeType === 3) {
+    const prevNl = sc.nodeValue.lastIndexOf("\n", so - 1);
+    if (prevNl !== -1) {
+      r.setStart(sc, prevNl + 1);
+    } else {
+      let curr = sc;
+      while (curr && curr !== ed) {
+        let prev = curr.previousSibling;
+        let hitBreak = false;
+        while (prev) {
+          if (prev.nodeName === "BR" || prev.nodeName === "DIV" || prev.nodeName === "P") {
+            r.setStartAfter(prev);
+            hitBreak = true;
+            break;
+          }
+          if (prev.nodeType === 3 && prev.nodeValue.includes("\n")) {
+            const idx = prev.nodeValue.lastIndexOf("\n");
+            r.setStart(prev, idx + 1);
+            hitBreak = true;
+            break;
+          }
+          prev = prev.previousSibling;
+        }
+        if (hitBreak) break;
+        if (curr.parentElement === ed) {
+          r.setStartBefore(curr);
+          break;
+        }
+        curr = curr.parentElement;
+      }
+    }
+  }
+
+  // 2. Bitiş noktasını satır sonuna (en yakın \n, <br> veya blok sonuna) uzat
+  let ec = r.endContainer;
+  let eo = r.endOffset;
+  if (ec.nodeType === 3) {
+    const nextNl = ec.nodeValue.indexOf("\n", eo);
+    if (nextNl !== -1) {
+      r.setEnd(ec, nextNl);
+    } else {
+      let curr = ec;
+      while (curr && curr !== ed) {
+        let next = curr.nextSibling;
+        let hitBreak = false;
+        while (next) {
+          if (next.nodeName === "BR" || next.nodeName === "DIV" || next.nodeName === "P") {
+            r.setEndBefore(next);
+            hitBreak = true;
+            break;
+          }
+          if (next.nodeType === 3 && next.nodeValue.includes("\n")) {
+            const idx = next.nodeValue.indexOf("\n");
+            r.setEnd(next, idx);
+            hitBreak = true;
+            break;
+          }
+          next = next.nextSibling;
+        }
+        if (hitBreak) break;
+        if (curr.parentElement === ed) {
+          r.setEndAfter(curr);
+          break;
+        }
+        curr = curr.parentElement;
+      }
+    }
+  }
+
+  return r;
+}
+
 function wrapSelectionInRepeatBlock() {
   if (!cur) return;
-  const range = getActiveEditorRange();
-  if (!range) return showToast("Önce parantezlenecek satırları seçin");
+  const rawRange = getActiveEditorRange();
+  if (!rawRange) return showToast("Önce parantezlenecek satırları seçin");
 
-  // Eğer seçim zaten bir repeat-block içindeyse iç içe geçmesini önle
-  const existing = findEnclosingRepeatBlock(range.commonAncestorContainer);
-  if (existing) {
-    unwrapRepeatBlock(existing);
+  // Eğer seçim mevcut bir parantez bloğu içindeyse önce onu aç
+  const existing = findEnclosingRepeatBlock(rawRange.commonAncestorContainer);
+  if (existing) unwrapRepeatBlock(existing, true);
+
+  const lineRange = expandRangeToExactLines(rawRange);
+  const frag = lineRange.extractContents();
+
+  // Baş ve sondaki gereksiz boş satır/br'leri temizle
+  while (frag.firstChild && (frag.firstChild.nodeName === "BR" || (frag.firstChild.nodeType === 3 && !frag.firstChild.nodeValue.replace(/\n/g, "").trim() && frag.firstChild.nodeValue.includes("\n")))) {
+    if (frag.firstChild.nodeType === 3) frag.firstChild.nodeValue = frag.firstChild.nodeValue.replace(/^\n+/, "");
+    else frag.removeChild(frag.firstChild);
+    if (frag.firstChild?.nodeType === 3 && frag.firstChild.nodeValue === "") frag.removeChild(frag.firstChild);
   }
-
-  // Seçimi satır başı ve satır sonuna genişlet (tam satırları kucaklasın)
-  const fullRange = range.cloneRange();
-
-  const findLineBoundary = node => {
-    let curr = node;
-    while (curr && curr !== ed) {
-      if (curr.parentElement === ed && curr.nodeType === 1 && curr.tagName !== "BR") {
-        return curr;
-      }
-      curr = curr.parentElement;
-    }
-    return null;
-  };
-
-  const startTopEl = findLineBoundary(fullRange.startContainer);
-  const endTopEl = findLineBoundary(fullRange.endContainer);
-
-  if (startTopEl && endTopEl && startTopEl !== endTopEl) {
-    fullRange.setStartBefore(startTopEl);
-    fullRange.setEndAfter(endTopEl);
-  } else if (startTopEl && startTopEl === endTopEl) {
-    fullRange.selectNode(startTopEl);
-  } else {
-    // Düz metin + <br> satırlarında en yakın <br> sınırlarına genişlet
-    const walker = document.createTreeWalker(ed, NodeFilter.SHOW_ALL);
-    const nodes = [];
-    let n;
-    while ((n = walker.nextNode())) {
-      if (n.nodeType === 3 || n.nodeName === "BR") nodes.push(n);
-    }
-    let sIdx = nodes.indexOf(fullRange.startContainer);
-    let eIdx = nodes.indexOf(fullRange.endContainer);
-    if (sIdx >= 0) {
-      while (sIdx > 0 && nodes[sIdx - 1].nodeName !== "BR") sIdx--;
-      fullRange.setStartBefore(nodes[sIdx]);
-    }
-    if (eIdx >= 0) {
-      while (eIdx < nodes.length - 1 && nodes[eIdx + 1].nodeName !== "BR") eIdx++;
-      fullRange.setEndAfter(nodes[eIdx]);
-    }
+  while (frag.lastChild && (frag.lastChild.nodeName === "BR" || (frag.lastChild.nodeType === 3 && !frag.lastChild.nodeValue.replace(/\n/g, "").trim() && frag.lastChild.nodeValue.includes("\n")))) {
+    if (frag.lastChild.nodeType === 3) frag.lastChild.nodeValue = frag.lastChild.nodeValue.replace(/\n+$/, "");
+    else frag.removeChild(frag.lastChild);
+    if (frag.lastChild?.nodeType === 3 && frag.lastChild.nodeValue === "") frag.removeChild(frag.lastChild);
   }
-
-  const frag = fullRange.extractContents();
-  while (frag.firstChild && frag.firstChild.nodeName === "BR") frag.removeChild(frag.firstChild);
-  while (frag.lastChild && frag.lastChild.nodeName === "BR") frag.removeChild(frag.lastChild);
 
   if (!frag.textContent.trim()) {
     return showToast("Geçerli bir satır seçin");
@@ -1715,6 +1768,8 @@ function wrapSelectionInRepeatBlock() {
 
   const block = document.createElement("div");
   block.className = "repeat-block";
+  const savedCol = localStorage.lastBracketColor;
+  if (savedCol) block.style.setProperty("--rep-col", savedCol);
   block.appendChild(frag);
 
   const badge = document.createElement("span");
@@ -1723,7 +1778,7 @@ function wrapSelectionInRepeatBlock() {
   badge.textContent = "×2";
   block.appendChild(badge);
 
-  fullRange.insertNode(block);
+  lineRange.insertNode(block);
   ed.normalize();
 
   window.getSelection()?.removeAllRanges();
@@ -1734,7 +1789,17 @@ function wrapSelectionInRepeatBlock() {
   showToast("Seçili satırlar parantezlendi (×2)");
 }
 
-function unwrapRepeatBlock(blockEl) {
+function colorizeRepeatBlock(col) {
+  const target = window._ctxTargetBlock || findEnclosingRepeatBlock(getActiveEditorRange()?.commonAncestorContainer);
+  if (!target || !ed.contains(target)) return;
+  target.style.setProperty("--rep-col", col);
+  localStorage.lastBracketColor = col;
+  if ($("bracketPaintColor")) $("bracketPaintColor").value = col;
+  upd("sozler", ed.innerHTML);
+  showToast("Parantez rengi güncellendi");
+}
+
+function unwrapRepeatBlock(blockEl, silent = false) {
   const target = blockEl || window._ctxTargetBlock || findEnclosingRepeatBlock(getActiveEditorRange()?.commonAncestorContainer);
   if (!target || !ed.contains(target)) return;
   target.querySelectorAll(".repeat-badge").forEach(b => b.remove());
@@ -1744,15 +1809,28 @@ function unwrapRepeatBlock(blockEl) {
   }
   parent.removeChild(target);
   parent.normalize();
-  window._ctxTargetBlock = null;
-  closeEditorCtxMenu();
-  upd("sozler", ed.innerHTML);
-  showToast("Parantez kaldırıldı");
+  if (!silent) {
+    window._ctxTargetBlock = null;
+    closeEditorCtxMenu();
+    upd("sozler", ed.innerHTML);
+    showToast("Parantez kaldırıldı");
+  }
 }
 
 $("ctxBracketBtn")?.addEventListener("pointerdown", e => {
   e.preventDefault();
   wrapSelectionInRepeatBlock();
+});
+
+$("bracketPaintColor")?.addEventListener("input", e => {
+  colorizeRepeatBlock(e.target.value);
+});
+
+$("ctxBracketSwatches")?.addEventListener("pointerdown", e => {
+  const sw = e.target.closest("[data-bcol]");
+  if (!sw) return;
+  e.preventDefault();
+  colorizeRepeatBlock(sw.dataset.bcol);
 });
 
 $("ctxUnbracketBtn")?.addEventListener("pointerdown", e => {

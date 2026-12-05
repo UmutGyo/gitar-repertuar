@@ -142,22 +142,23 @@ button.danger {
    PARANTEZLEME BLOĞU (x2 TEKRAR) & SAĞ TIK / DOKUNMATİK MENÜ
    ========================================================= */
 #ed .repeat-block {
+  --rep-col: var(--ac);
   position: relative;
   display: block;
   margin: 4px 0 !important;
-  padding: 3px 34px 3px 16px !important;
-  border-left: 2.5px solid var(--ac);
+  padding: 3px 38px 3px 16px !important;
+  border-left: 2.5px solid var(--rep-col);
   border-radius: 9px 0 0 9px;
-  background: color-mix(in srgb, var(--ac) 6%, transparent);
+  background: color-mix(in srgb, var(--rep-col) 7%, transparent);
 }
 #ed .repeat-block::before,
 #ed .repeat-block::after {
   content: "";
   position: absolute;
   left: -1px;
-  width: 8px;
+  width: 9px;
   height: 2.5px;
-  background: var(--ac);
+  background: var(--rep-col);
 }
 #ed .repeat-block::before {
   top: 0;
@@ -174,9 +175,9 @@ button.danger {
   transform: translateY(-50%);
   font-size: 11px;
   font-weight: 700;
-  color: var(--ac);
+  color: var(--rep-col);
   background: color-mix(in srgb, var(--sec) 90%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ac) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rep-col) 50%, transparent);
   border-radius: 6px;
   padding: 1px 5px;
   user-select: none;
@@ -1293,8 +1294,12 @@ body.view-pc #rightDock {
     display: block;
     margin: 4px 0 !important;
     padding: 2px 28px 2px 14px !important;
-    border-left: 2px solid #000 !important;
+    border-left: 2px solid var(--rep-col, #000) !important;
     border-radius: 8px 0 0 8px;
+  }
+  #printArea .repeat-block::before,
+  #printArea .repeat-block::after {
+    background: var(--rep-col, #000) !important;
   }
   #printArea .repeat-badge {
     position: absolute;
@@ -1302,7 +1307,8 @@ body.view-pc #rightDock {
     top: 50%;
     transform: translateY(-50%);
     font-size: 9pt;
-    border: 1px solid #000;
+    color: var(--rep-col, #000) !important;
+    border: 1px solid var(--rep-col, #000) !important;
     padding: 0 4px;
     border-radius: 4px;
   }

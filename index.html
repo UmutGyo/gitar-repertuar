@@ -117,6 +117,23 @@
         <!-- SAĞ TIK & DOKUNMATİK SEÇİM BAĞLAM MENÜSÜ -->
         <div id="editorCtxMenu" class="ctx-menu" role="menu" aria-label="Metin İşlemleri">
           <button type="button" id="ctxBracketBtn" class="ctx-item">🔁 Parantezle (×2)</button>
+
+          <!-- PARANTEZ RENKLENDİRME KUTUSU (Parantez içindeyken görünür) -->
+          <div id="ctxBracketColorBox" class="ctx-paint-box" style="display:none">
+            <div class="ctx-paint-row">
+              <span style="font-size:12px;padding-left:6px;flex:1;font-weight:700">🎨 Parantez Rengi</span>
+              <input type="color" id="bracketPaintColor" value="#00ACC1" title="Parantez Rengi Seç">
+            </div>
+            <div class="ctx-swatches" id="ctxBracketSwatches">
+              <button type="button" class="ctx-swatch" data-bcol="#00ACC1" style="background:#00ACC1" title="Turkuaz"></button>
+              <button type="button" class="ctx-swatch" data-bcol="#FACC15" style="background:#FACC15" title="Sarı"></button>
+              <button type="button" class="ctx-swatch" data-bcol="#4ADE80" style="background:#4ADE80" title="Yeşil"></button>
+              <button type="button" class="ctx-swatch" data-bcol="#F43F5E" style="background:#F43F5E" title="Kırmızı/Pembe"></button>
+              <button type="button" class="ctx-swatch" data-bcol="#FB923C" style="background:#FB923C" title="Turuncu"></button>
+              <button type="button" class="ctx-swatch" data-bcol="#C084FC" style="background:#C084FC" title="Mor"></button>
+            </div>
+          </div>
+
           <button type="button" id="ctxUnbracketBtn" class="ctx-item" style="display:none">✕ Parantezi Kaldır</button>
           <div class="ctx-sep"></div>
           <div class="ctx-paint-box">
