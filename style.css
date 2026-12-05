@@ -139,163 +139,174 @@ button.danger {
 .pill-group span { padding: 0 5px; font-size: 12px; font-weight: 700; color: var(--ac); }
 
 /* =========================================================
-   PARANTEZLEME BLOĞU (x2 TEKRAR) & SAĞ TIK / DOKUNMATİK MENÜ
+   PARANTEZ (TEKRAR BLOĞU) & SAĞ TIK AKILLI BAĞLAM MENÜSÜ
    ========================================================= */
-#ed .repeat-block {
-  --rep-col: var(--ac);
+.repeat-bracket {
+  --brk-color: #00ACC1;
   position: relative;
   display: block;
-  margin: 4px 0 !important;
-  padding: 3px 38px 3px 16px !important;
-  border-left: 2.5px solid var(--rep-col);
-  border-radius: 9px 0 0 9px;
-  background: color-mix(in srgb, var(--rep-col) 7%, transparent);
+  margin: 4px 0 4px 12px !important;
+  padding: 3px 34px 3px 12px !important;
+  border-left: 3px solid var(--brk-color);
+  border-radius: 0 6px 6px 0;
+  background: color-mix(in srgb, var(--brk-color) 8%, transparent);
 }
-#ed .repeat-block::before,
-#ed .repeat-block::after {
+.repeat-bracket::before,
+.repeat-bracket::after {
   content: "";
   position: absolute;
-  left: -1px;
-  width: 9px;
-  height: 2.5px;
-  background: var(--rep-col);
+  left: -3px;
+  width: 10px;
+  height: 2px;
+  background: var(--brk-color);
 }
-#ed .repeat-block::before {
-  top: 0;
-  border-top-left-radius: 6px;
-}
-#ed .repeat-block::after {
-  bottom: 0;
-  border-bottom-left-radius: 6px;
-}
-#ed .repeat-block .repeat-badge {
+.repeat-bracket::before { top: 0; }
+.repeat-bracket::after { bottom: 0; }
+
+.repeat-bracket .rb-badge {
   position: absolute;
-  right: 6px;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 11px;
+  font-size: 0.8em;
   font-weight: 700;
-  color: var(--rep-col);
-  background: color-mix(in srgb, var(--sec) 90%, transparent);
-  border: 1px solid color-mix(in srgb, var(--rep-col) 50%, transparent);
-  border-radius: 6px;
-  padding: 1px 5px;
+  color: var(--brk-color);
   user-select: none;
   pointer-events: none;
+  opacity: 0.92;
 }
 
-/* Dokunmatik Cihazlar İçin Seçim Tetikleyici Buton */
-.touch-sel-trigger {
+/* Dokunmatik Seçim Tetikleyici Butonu */
+.ctx-touch-trigger {
   display: none;
   position: absolute;
   right: 14px;
   bottom: 14px;
-  z-index: 16;
+  z-index: 15;
   min-height: 36px;
   padding: 6px 12px;
-  font-size: 12px;
   border-radius: 18px;
-  background: color-mix(in srgb, var(--sec) 96%, transparent);
-  border: 1.5px solid var(--ac);
-  color: var(--fg);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.78);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  touch-action: manipulation;
+  background: var(--ac);
+  color: var(--acf);
+  border: 1.5px solid var(--fg);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.75);
+  font-size: 12px;
   animation: popIn 0.16s var(--ease);
 }
-.touch-sel-trigger.show {
-  display: inline-flex;
-}
+.ctx-touch-trigger.show { display: inline-flex; }
 
-/* Sağ Tık & Dokunmatik Bağlam Menüsü */
-.ctx-menu {
+/* Editör Sağ Tık / Akıllı Seçim Bağlam Menüsü */
+.editor-ctx-menu {
   display: none;
   position: fixed;
-  z-index: 998;
-  min-width: 215px;
-  background: color-mix(in srgb, var(--sec) 97%, transparent);
+  z-index: 1005;
+  min-width: 224px;
+  max-width: min(275px, calc(100vw - 16px));
+  background: color-mix(in srgb, var(--sec) 97%, #000);
   border: 1.5px solid var(--ac);
   border-radius: 11px;
   padding: 6px;
-  flex-direction: column;
-  gap: 5px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.84);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  flex-direction: column;
+  gap: 4px;
   animation: popIn 0.15s var(--ease);
 }
-.ctx-menu.open {
+.editor-ctx-menu.open { display: flex; }
+
+.ctx-section {
   display: flex;
-}
-.ctx-item {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  min-height: 32px;
-  padding: 5px 10px;
-  font-size: 13px;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-}
-.ctx-item:hover {
-  background: var(--sel);
-  color: var(--ac);
+  flex-direction: column;
+  gap: 4px;
 }
 .ctx-sep {
   height: 1px;
   background: var(--bd);
   margin: 2px 4px;
 }
-.ctx-paint-box {
+.ctx-item {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 12px;
+  background: var(--inp);
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.ctx-item:hover {
+  border-color: var(--ac);
+  background: var(--sel);
+}
+.ctx-item.danger-item {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.3);
+}
+.ctx-item.danger-item:hover {
+  background: rgba(220, 38, 38, 0.22);
+  border-color: #f87171;
+}
+.ctx-item.subtle-item {
+  opacity: 0.82;
+  font-size: 11px;
+  min-height: 27px;
+}
+
+.ctx-color-box {
+  padding: 4px 6px;
+  background: color-mix(in srgb, var(--inp) 75%, transparent);
+  border: 1px solid var(--bd);
+  border-radius: 7px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 3px 4px;
-  background: var(--inp);
-  border: 1px solid var(--bd);
-  border-radius: 8px;
+  gap: 5px;
 }
-.ctx-paint-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.ctx-paint-row input[type="color"] {
-  width: 30px;
-  height: 30px;
-  min-height: 30px;
-  padding: 1px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.ctx-paint-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 1px; }
-.ctx-paint-row input[type="color"]::-webkit-color-swatch {
-  border-radius: 4px;
-  border: 1px solid var(--bd);
+.ctx-label {
+  font-size: 11px;
+  opacity: 0.8;
+  font-weight: 700;
 }
 .ctx-swatches {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 0 4px 3px;
+  gap: 5px;
 }
 .ctx-swatch {
-  width: 22px;
-  height: 22px;
-  min-height: 22px;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
   padding: 0;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  box-shadow: none;
 }
 .ctx-swatch:hover {
-  transform: scale(1.15);
+  transform: scale(1.16);
+  border-color: #fff;
 }
+.ctx-swatch.active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px var(--ac);
+}
+.ctx-color-picker {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  border: 1px solid var(--bd);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+}
+.ctx-color-picker::-webkit-color-swatch-wrapper { padding: 0; }
+.ctx-color-picker::-webkit-color-swatch { border: none; border-radius: 50%; }
 
 /* BARLAR */
 .bar {
@@ -1289,27 +1300,23 @@ body.view-pc #rightDock {
     white-space: pre-wrap;
   }
   #printArea.two-col { column-count: 2; column-gap: 24px; column-rule: 1px dashed #999; }
-  #printArea .repeat-block {
-    position: relative;
-    display: block;
-    margin: 4px 0 !important;
-    padding: 2px 28px 2px 14px !important;
-    border-left: 2px solid var(--rep-col, #000) !important;
-    border-radius: 8px 0 0 8px;
+  #printArea .repeat-bracket {
+    margin: 4px 0 4px 10px !important;
+    padding: 2px 30px 2px 10px !important;
+    border-left: 3px solid var(--brk-color, #000) !important;
+    background: transparent !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
-  #printArea .repeat-block::before,
-  #printArea .repeat-block::after {
-    background: var(--rep-col, #000) !important;
+  #printArea .repeat-bracket::before,
+  #printArea .repeat-bracket::after {
+    background: var(--brk-color, #000) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
-  #printArea .repeat-badge {
-    position: absolute;
-    right: 4px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 9pt;
-    color: var(--rep-col, #000) !important;
-    border: 1px solid var(--rep-col, #000) !important;
-    padding: 0 4px;
-    border-radius: 4px;
+  #printArea .repeat-bracket .rb-badge {
+    color: var(--brk-color, #000) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

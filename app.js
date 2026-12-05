@@ -314,7 +314,6 @@ window.addEventListener("resize", () => {
 // --- AÇILIR MENÜLER ---
 function closeAllDropdowns() {
   document.querySelectorAll(".dropdown-panel").forEach(p => p.classList.remove("open"));
-  closeEditorCtxMenu();
 }
 
 function toggleDropdown(btnEl, menuEl) {
@@ -1173,7 +1172,7 @@ function normalizeNotepadHtml(raw) {
     .replace(/\r\n?/g, "\n")
     .replace(/>\s*\n\s*</g, "><")
     .replace(/<p[^>]*>\s*(<br\s*\/?>)?\s*<\/p>/gi, "<br>")
-    .replace(/<div(?![^>]*repeat-block)[^>]*>\s*(<br\s*\/?>)?\s*<\/div>/gi, "<br>")
+    .replace(/<div[^>]*>\s*(<br\s*\/?>)?\s*<\/div>/gi, "<br>")
     .replace(/<p[^>]*>/gi, "<div>")
     .replace(/<\/p>/gi, "</div>");
 }
@@ -1243,6 +1242,10 @@ function show(keep, animate = false) {
 
   const st = ed.scrollTop;
   ed.innerHTML = normalizeNotepadHtml(s.sozler || "");
+  ed.querySelectorAll(".repeat-bracket").forEach(brk => {
+    const c = brk.dataset.brkColor || brk.style.getPropertyValue("--brk-color") || "#00ACC1";
+    applyBracketColorToEl(brk, c);
+  });
   setEdSize(targetEd, false);
   setTabSize(targetTab, false);
   tabEl.value = s.tab_not || "";
@@ -1546,311 +1549,243 @@ $("tDn").onclick = () => transpose(-1);
 $("tUp").onclick = () => transpose(1);
 $("tRs").onclick = () => transpose(-off);
 
-// --- SAĞ TIK & DOKUNMATİK SEÇİM BAĞLAM MENÜSÜ (PARANTEZLE & SEÇİMİ BOYA) ---
+// --- AKILLI SATIR SINIRI ALGILAMA, PARANTEZLEME (×2), PARANTEZ RENKLENDİRME & SAĞ TIK MENÜSÜ ---
+const CTX_PALETTE = ["#38BDF8", "#22C55E", "#FACC15", "#F97316", "#A855F7", "#EC4899", "#00ACC1", "#E2E8F0"];
 let savedCtxRange = null;
-const customColorInp = $("customPaintColor");
-const editorCtxMenu = $("editorCtxMenu");
-const touchSelTrigger = $("touchSelTrigger");
+let activeCtxBracket = null;
+let activePaintColor = localStorage.customPaintColor || "#38BDF8";
+let activeBracketColor = localStorage.bracketColor || "#00ACC1";
 
-if (customColorInp) {
-  customColorInp.value = localStorage.customPaintColor || "#38BDF8";
-  customColorInp.oninput = e => {
-    localStorage.customPaintColor = e.target.value;
-  };
+const ctxMenu = $("editorCtxMenu");
+const ctxTouchBtn = $("ctxTouchTrigger");
+
+function applyBracketColorToEl(brkEl, color) {
+  if (!brkEl) return;
+  brkEl.dataset.brkColor = color;
+  brkEl.style.setProperty("--brk-color", color);
+  brkEl.style.borderLeftColor = color;
+  const badge = brkEl.querySelector(".rb-badge");
+  if (badge) badge.style.color = color;
 }
 
-function getActiveEditorRange() {
-  const sel = window.getSelection();
-  if (sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-    return sel.getRangeAt(0).cloneRange();
-  }
-  if (savedCtxRange && ed.contains(savedCtxRange.commonAncestorContainer) && !savedCtxRange.collapsed) {
-    return savedCtxRange.cloneRange();
-  }
-  return null;
-}
-
-function findEnclosingRepeatBlock(node) {
+function getEnclosingBracket(node) {
   let curr = node?.nodeType === 3 ? node.parentElement : node;
   while (curr && curr !== ed) {
-    if (curr.classList?.contains("repeat-block")) return curr;
+    if (curr.nodeType === 1 && curr.classList?.contains("repeat-bracket")) return curr;
     curr = curr.parentElement;
   }
   return null;
 }
 
-function closeEditorCtxMenu() {
-  editorCtxMenu?.classList.remove("open");
+function isEditorBlockEl(el) {
+  if (!el || el === ed || el.nodeType !== 1) return false;
+  return /^(DIV|P|BLOCKQUOTE|LI|H[1-6])$/.test(el.tagName) && !el.classList.contains("repeat-bracket");
 }
 
-function updateTouchSelectionTrigger() {
-  if (!touchSelTrigger) return;
+// Yalnızca seçimin dokunduğu satırların tam sınırlarını (başından sonuna) hesaplar; üst/alt satırlara taşmaz
+function getSelectedLinesRange(srcRange) {
+  if (!srcRange || !ed.contains(srcRange.commonAncestorContainer)) return null;
+
+  // Satır sınırlarını (BR ve blok sınırları) düz liste olarak çıkar
+  const breaks = [];
+  const walker = document.createTreeWalker(ed, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    if (node.nodeType === 1) {
+      if (node.closest?.(".rb-badge")) continue;
+      if (node.tagName === "BR") {
+        const r = document.createRange();
+        r.selectNode(node);
+        breaks.push({ type: "br", node, range: r });
+      } else if (isEditorBlockEl(node)) {
+        const rStart = document.createRange();
+        rStart.setStart(node, 0);
+        rStart.collapse(true);
+        const rEnd = document.createRange();
+        rEnd.selectNodeContents(node);
+        rEnd.collapse(false);
+        breaks.push({ type: "blockStart", node, range: rStart });
+        breaks.push({ type: "blockEnd", node, range: rEnd });
+      }
+    } else if (node.nodeType === 3 && node.nodeValue.includes("
+")) {
+      if (node.parentElement?.closest?.(".rb-badge")) continue;
+      let idx = -1;
+      while ((idx = node.nodeValue.indexOf("
+", idx + 1)) !== -1) {
+        const r = document.createRange();
+        r.setStart(node, idx);
+        r.setEnd(node, idx + 1);
+        breaks.push({ type: "nl", node, offset: idx, range: r });
+      }
+    }
+  }
+
+  breaks.sort((a, b) => a.range.compareBoundaryPoints(Range.START_TO_START, b.range));
+
+  const lineRange = document.createRange();
+  lineRange.setStart(ed, 0);
+  lineRange.setEnd(ed, ed.childNodes.length);
+
+  // Seçim başlangıcından hemen önceki satır sonunu bul
+  for (let i = breaks.length - 1; i >= 0; i--) {
+    const br = breaks[i];
+    if (br.range.compareBoundaryPoints(Range.START_TO_START, srcRange) <= 0) {
+      if (br.type === "br") {
+        lineRange.setStartAfter(br.node);
+      } else if (br.type === "nl") {
+        lineRange.setStart(br.node, br.offset + 1);
+      } else if (br.type === "blockStart") {
+        lineRange.setStart(br.node, 0);
+      } else if (br.type === "blockEnd") {
+        lineRange.setStartAfter(br.node);
+      }
+      break;
+    }
+  }
+
+  // Seçim bitişinden hemen sonraki satır sonunu bul (seçim tam bir satır sonunda bitiyorsa bir sonraki satıra taşma!)
+  for (let i = 0; i < breaks.length; i++) {
+    const br = breaks[i];
+    const cmpEndToStart = srcRange.compareBoundaryPoints(Range.END_TO_START, br.range);
+    if (cmpEndToStart <= 0) {
+      if (br.type === "br" || br.type === "nl") {
+        lineRange.setEnd(br.range.startContainer, br.range.startOffset);
+        break;
+      } else if (br.type === "blockEnd") {
+        lineRange.setEnd(br.node, br.node.childNodes.length);
+        break;
+      } else if (br.type === "blockStart" && cmpEndToStart < 0) {
+        lineRange.setEndBefore(br.node);
+        break;
+      }
+    }
+  }
+
+  return lineRange;
+}
+
+function wrapSelectionInBracket(color = activeBracketColor) {
+  if (!cur) return showToast("Önce bir şarkı seçin");
   const sel = window.getSelection();
-  const hasSel = Boolean(
-    cur &&
-    !alignMode &&
-    !keyMode &&
-    !document.body.classList.contains("stage") &&
-    sel &&
-    sel.rangeCount > 0 &&
-    !sel.isCollapsed &&
-    ed.contains(sel.getRangeAt(0).commonAncestorContainer)
-  );
-  if (hasSel) {
-    savedCtxRange = sel.getRangeAt(0).cloneRange();
-    if (lastPointerType === "touch" || lastPointerType === "pen") {
-      touchSelTrigger.classList.add("show");
-    }
-  } else {
-    touchSelTrigger.classList.remove("show");
-  }
-}
+  let baseRange = null;
 
-document.addEventListener("selectionchange", updateTouchSelectionTrigger);
-ed.addEventListener("mouseup", () => setTimeout(updateTouchSelectionTrigger, 10));
-ed.addEventListener("touchend", () => setTimeout(updateTouchSelectionTrigger, 40));
-
-function openEditorCtxMenuAt(clientX, clientY, targetNode = null) {
-  if (!editorCtxMenu || !cur) return;
-  const range = getActiveEditorRange();
-  const existingBlock = findEnclosingRepeatBlock(targetNode || range?.commonAncestorContainer);
-
-  $("ctxBracketBtn").style.display = range ? "flex" : "none";
-  $("ctxUnbracketBtn").style.display = existingBlock ? "flex" : "none";
-  if ($("ctxBracketColorBox")) {
-    $("ctxBracketColorBox").style.display = existingBlock ? "flex" : "none";
-  }
-  window._ctxTargetBlock = existingBlock || null;
-
-  if (existingBlock && $("bracketPaintColor")) {
-    const curCol = existingBlock.style.getPropertyValue("--rep-col").trim();
-    if (curCol && curCol.startsWith("#")) $("bracketPaintColor").value = curCol;
+  if (sel && sel.rangeCount > 0 && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    baseRange = sel.getRangeAt(0).cloneRange();
+  } else if (savedCtxRange && ed.contains(savedCtxRange.commonAncestorContainer)) {
+    baseRange = savedCtxRange.cloneRange();
   }
 
-  closeAllDropdowns();
-  editorCtxMenu.classList.add("open");
+  if (!baseRange) return showToast("Önce paranteze alınacak satırları seçin");
 
-  const mw = editorCtxMenu.offsetWidth || 225;
-  const mh = editorCtxMenu.offsetHeight || 220;
-  const left = Math.max(8, Math.min(window.innerWidth - mw - 8, clientX));
-  const top = Math.max(8, Math.min(window.innerHeight - mh - 8, clientY));
-  editorCtxMenu.style.left = left + "px";
-  editorCtxMenu.style.top = top + "px";
-}
-
-// PC Sağ Tık (contextmenu) Desteği
-ed.addEventListener("contextmenu", e => {
-  if (!cur || alignMode || keyMode || document.body.classList.contains("stage")) return;
-  const range = getActiveEditorRange();
-  const block = findEnclosingRepeatBlock(e.target);
-  if (!range && !block) return; // Seçim veya parantez bloğu yoksa tarayıcının normal sağ tık menüsü çalışsın
-  e.preventDefault();
-  if (range) savedCtxRange = range;
-  openEditorCtxMenuAt(e.clientX, e.clientY, e.target);
-});
-
-// Tablet / Telefon Dokunmatik Seçim Butonu
-touchSelTrigger?.addEventListener("pointerdown", e => {
-  e.preventDefault();
-  e.stopPropagation();
-  const r = touchSelTrigger.getBoundingClientRect();
-  openEditorCtxMenuAt(r.left, r.top - 220);
-});
-
-editorCtxMenu?.addEventListener("click", e => e.stopPropagation());
-
-// --- SADECE SEÇİLİ SATIRLARI PARANTEZLE (x2 TEKRAR BLOĞU) ---
-function expandRangeToExactLines(range) {
-  const r = range.cloneRange();
-
-  // 1. Başlangıç noktasını satır başına (en yakın \n, <br> veya blok başına) çek
-  let sc = r.startContainer;
-  let so = r.startOffset;
-  if (sc.nodeType === 3) {
-    const prevNl = sc.nodeValue.lastIndexOf("\n", so - 1);
-    if (prevNl !== -1) {
-      r.setStart(sc, prevNl + 1);
-    } else {
-      let curr = sc;
-      while (curr && curr !== ed) {
-        let prev = curr.previousSibling;
-        let hitBreak = false;
-        while (prev) {
-          if (prev.nodeName === "BR" || prev.nodeName === "DIV" || prev.nodeName === "P") {
-            r.setStartAfter(prev);
-            hitBreak = true;
-            break;
-          }
-          if (prev.nodeType === 3 && prev.nodeValue.includes("\n")) {
-            const idx = prev.nodeValue.lastIndexOf("\n");
-            r.setStart(prev, idx + 1);
-            hitBreak = true;
-            break;
-          }
-          prev = prev.previousSibling;
-        }
-        if (hitBreak) break;
-        if (curr.parentElement === ed) {
-          r.setStartBefore(curr);
-          break;
-        }
-        curr = curr.parentElement;
-      }
-    }
+  // Eğer seçim zaten bir parantez bloğu içindeyse rengini güncelle
+  const existing = getEnclosingBracket(baseRange.commonAncestorContainer);
+  if (existing) {
+    applyBracketColorToEl(existing, color);
+    activeBracketColor = color;
+    localStorage.bracketColor = color;
+    upd("sozler", ed.innerHTML);
+    showToast("Parantez rengi güncellendi");
+    return;
   }
 
-  // 2. Bitiş noktasını satır sonuna (en yakın \n, <br> veya blok sonuna) uzat
-  let ec = r.endContainer;
-  let eo = r.endOffset;
-  if (ec.nodeType === 3) {
-    const nextNl = ec.nodeValue.indexOf("\n", eo);
-    if (nextNl !== -1) {
-      r.setEnd(ec, nextNl);
-    } else {
-      let curr = ec;
-      while (curr && curr !== ed) {
-        let next = curr.nextSibling;
-        let hitBreak = false;
-        while (next) {
-          if (next.nodeName === "BR" || next.nodeName === "DIV" || next.nodeName === "P") {
-            r.setEndBefore(next);
-            hitBreak = true;
-            break;
-          }
-          if (next.nodeType === 3 && next.nodeValue.includes("\n")) {
-            const idx = next.nodeValue.indexOf("\n");
-            r.setEnd(next, idx);
-            hitBreak = true;
-            break;
-          }
-          next = next.nextSibling;
-        }
-        if (hitBreak) break;
-        if (curr.parentElement === ed) {
-          r.setEndAfter(curr);
-          break;
-        }
-        curr = curr.parentElement;
-      }
-    }
+  const lineRange = getSelectedLinesRange(baseRange);
+  if (!lineRange || !lineRange.toString().trim()) {
+    return showToast("Parantezlenecek geçerli satır seçilemedi");
   }
 
-  return r;
-}
-
-function wrapSelectionInRepeatBlock() {
-  if (!cur) return;
-  const rawRange = getActiveEditorRange();
-  if (!rawRange) return showToast("Önce parantezlenecek satırları seçin");
-
-  // Eğer seçim mevcut bir parantez bloğu içindeyse önce onu aç
-  const existing = findEnclosingRepeatBlock(rawRange.commonAncestorContainer);
-  if (existing) unwrapRepeatBlock(existing, true);
-
-  const lineRange = expandRangeToExactLines(rawRange);
   const frag = lineRange.extractContents();
+  // İç içe kopyalanmış eski tekrar rozetlerini temizle
+  frag.querySelectorAll(".rb-badge").forEach(b => b.remove());
+  frag.querySelectorAll(".repeat-bracket").forEach(innerBrk => {
+    while (innerBrk.firstChild) innerBrk.parentNode.insertBefore(innerBrk.firstChild, innerBrk);
+    innerBrk.remove();
+  });
 
-  // Baş ve sondaki gereksiz boş satır/br'leri temizle
-  while (frag.firstChild && (frag.firstChild.nodeName === "BR" || (frag.firstChild.nodeType === 3 && !frag.firstChild.nodeValue.replace(/\n/g, "").trim() && frag.firstChild.nodeValue.includes("\n")))) {
-    if (frag.firstChild.nodeType === 3) frag.firstChild.nodeValue = frag.firstChild.nodeValue.replace(/^\n+/, "");
-    else frag.removeChild(frag.firstChild);
-    if (frag.firstChild?.nodeType === 3 && frag.firstChild.nodeValue === "") frag.removeChild(frag.firstChild);
+  // Başındaki ve sonundaki gereksiz boş satırları bloğun dışına bırak
+  while (frag.firstChild && frag.firstChild.nodeType === 1 && frag.firstChild.tagName === "BR") {
+    lineRange.insertNode(frag.firstChild);
+    lineRange.collapse(false);
   }
-  while (frag.lastChild && (frag.lastChild.nodeName === "BR" || (frag.lastChild.nodeType === 3 && !frag.lastChild.nodeValue.replace(/\n/g, "").trim() && frag.lastChild.nodeValue.includes("\n")))) {
-    if (frag.lastChild.nodeType === 3) frag.lastChild.nodeValue = frag.lastChild.nodeValue.replace(/\n+$/, "");
-    else frag.removeChild(frag.lastChild);
-    if (frag.lastChild?.nodeType === 3 && frag.lastChild.nodeValue === "") frag.removeChild(frag.lastChild);
-  }
-
-  if (!frag.textContent.trim()) {
-    return showToast("Geçerli bir satır seçin");
+  while (frag.firstChild && frag.firstChild.nodeType === 3 && /^
++$/.test(frag.firstChild.nodeValue)) {
+    lineRange.insertNode(frag.firstChild);
+    lineRange.collapse(false);
   }
 
-  const block = document.createElement("div");
-  block.className = "repeat-block";
-  const savedCol = localStorage.lastBracketColor;
-  if (savedCol) block.style.setProperty("--rep-col", savedCol);
-  block.appendChild(frag);
+  const trailingNodes = [];
+  while (frag.lastChild && ((frag.lastChild.nodeType === 1 && frag.lastChild.tagName === "BR") || (frag.lastChild.nodeType === 3 && /^
++$/.test(frag.lastChild.nodeValue)))) {
+    trailingNodes.unshift(frag.lastChild);
+    frag.removeChild(frag.lastChild);
+  }
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "repeat-bracket";
+  applyBracketColorToEl(wrapper, color);
 
   const badge = document.createElement("span");
-  badge.className = "repeat-badge";
+  badge.className = "rb-badge";
   badge.contentEditable = "false";
   badge.textContent = "×2";
-  block.appendChild(badge);
 
-  lineRange.insertNode(block);
+  wrapper.appendChild(frag);
+  wrapper.appendChild(badge);
+
+  lineRange.insertNode(wrapper);
+  let afterNode = wrapper;
+  trailingNodes.forEach(tn => {
+    afterNode.parentNode.insertBefore(tn, afterNode.nextSibling);
+    afterNode = tn;
+  });
+
   ed.normalize();
-
-  window.getSelection()?.removeAllRanges();
+  if (sel) sel.removeAllRanges();
   savedCtxRange = null;
-  touchSelTrigger?.classList.remove("show");
-  closeEditorCtxMenu();
   upd("sozler", ed.innerHTML);
-  showToast("Seçili satırlar parantezlendi (×2)");
+  showToast("Seçili satırlar paranteze alındı (×2)");
 }
 
-function colorizeRepeatBlock(col) {
-  const target = window._ctxTargetBlock || findEnclosingRepeatBlock(getActiveEditorRange()?.commonAncestorContainer);
-  if (!target || !ed.contains(target)) return;
-  target.style.setProperty("--rep-col", col);
-  localStorage.lastBracketColor = col;
-  if ($("bracketPaintColor")) $("bracketPaintColor").value = col;
+function removeBracketEl(brkEl) {
+  if (!brkEl || !ed.contains(brkEl)) return;
+  brkEl.querySelectorAll(".rb-badge").forEach(b => b.remove());
+  const parent = brkEl.parentNode;
+  const hasPrevContent = brkEl.previousSibling && !(brkEl.previousSibling.nodeType === 1 && brkEl.previousSibling.tagName === "BR");
+  if (hasPrevContent && brkEl.previousSibling.nodeType === 3 && !brkEl.previousSibling.nodeValue.endsWith("
+")) {
+    parent.insertBefore(document.createTextNode("
+"), brkEl);
+  }
+  while (brkEl.firstChild) {
+    parent.insertBefore(brkEl.firstChild, brkEl);
+  }
+  const next = brkEl.nextSibling;
+  if (next && next.nodeType === 3 && !next.nodeValue.startsWith("
+")) {
+    parent.insertBefore(document.createTextNode("
+"), next);
+  }
+  brkEl.remove();
+  ed.normalize();
   upd("sozler", ed.innerHTML);
-  showToast("Parantez rengi güncellendi");
+  showToast("Parantez kaldırıldı");
 }
 
-function unwrapRepeatBlock(blockEl, silent = false) {
-  const target = blockEl || window._ctxTargetBlock || findEnclosingRepeatBlock(getActiveEditorRange()?.commonAncestorContainer);
-  if (!target || !ed.contains(target)) return;
-  target.querySelectorAll(".repeat-badge").forEach(b => b.remove());
-  const parent = target.parentNode;
-  while (target.firstChild) {
-    parent.insertBefore(target.firstChild, target);
-  }
-  parent.removeChild(target);
-  parent.normalize();
-  if (!silent) {
-    window._ctxTargetBlock = null;
-    closeEditorCtxMenu();
-    upd("sozler", ed.innerHTML);
-    showToast("Parantez kaldırıldı");
-  }
-}
-
-$("ctxBracketBtn")?.addEventListener("pointerdown", e => {
-  e.preventDefault();
-  wrapSelectionInRepeatBlock();
-});
-
-$("bracketPaintColor")?.addEventListener("input", e => {
-  colorizeRepeatBlock(e.target.value);
-});
-
-$("ctxBracketSwatches")?.addEventListener("pointerdown", e => {
-  const sw = e.target.closest("[data-bcol]");
-  if (!sw) return;
-  e.preventDefault();
-  colorizeRepeatBlock(sw.dataset.bcol);
-});
-
-$("ctxUnbracketBtn")?.addEventListener("pointerdown", e => {
-  e.preventDefault();
-  unwrapRepeatBlock(window._ctxTargetBlock);
-});
-
-// --- SEÇİMİ BOYA (SAĞ TIK & DOKUNMATİK MENÜDEN) ---
-function paintSelectedRangeWithCustomColor(overrideColor = null) {
+function paintSelectedRangeWithColor(col = activePaintColor) {
   if (!cur) return showToast("Önce bir şarkı seçin");
-  const range = getActiveEditorRange();
-  if (!range) {
-    return showToast("Önce boyanacak metni seçin");
+  const sel = window.getSelection();
+  let range = null;
+
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    range = sel.getRangeAt(0).cloneRange();
+  } else if (savedCtxRange && ed.contains(savedCtxRange.commonAncestorContainer) && !savedCtxRange.collapsed) {
+    range = savedCtxRange.cloneRange();
   }
 
-  const col = overrideColor || (customColorInp ? customColorInp.value : "#38BDF8");
-  if (customColorInp && overrideColor) {
-    customColorInp.value = overrideColor;
-    localStorage.customPaintColor = overrideColor;
-  }
+  if (!range) return showToast("Önce boyanacak metni seçin");
+
+  activePaintColor = col;
+  localStorage.customPaintColor = col;
 
   const span = document.createElement("span");
   span.dataset.customPaint = "1";
@@ -1859,66 +1794,211 @@ function paintSelectedRangeWithCustomColor(overrideColor = null) {
   try {
     const frag = range.extractContents();
     frag.querySelectorAll("span, font").forEach(el => {
-      if (!el.classList?.contains("repeat-badge")) {
-        el.style.color = col;
-        el.dataset.customPaint = "1";
-      }
+      if (el.classList.contains("rb-badge")) return;
+      el.style.color = col;
+      el.dataset.customPaint = "1";
     });
     span.appendChild(frag);
     range.insertNode(span);
     ed.normalize();
   } catch {
-    const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
     document.execCommand("styleWithCSS", false, true);
     document.execCommand("foreColor", false, col);
   }
 
-  window.getSelection()?.removeAllRanges();
+  if (sel) sel.removeAllRanges();
   savedCtxRange = null;
-  touchSelTrigger?.classList.remove("show");
-  closeEditorCtxMenu();
   upd("sozler", ed.innerHTML);
   showToast("Seçili metin boyandı");
 }
 
 function clearCustomPaintInSelection() {
-  const range = getActiveEditorRange();
-  if (!range) return showToast("Önce boyası temizlenecek metni seçin");
+  const sel = window.getSelection();
+  let range = null;
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    range = sel.getRangeAt(0).cloneRange();
+  } else if (savedCtxRange && ed.contains(savedCtxRange.commonAncestorContainer) && !savedCtxRange.collapsed) {
+    range = savedCtxRange.cloneRange();
+  }
+  if (!range) return;
+
   const frag = range.extractContents();
-  frag.querySelectorAll('[data-custom-paint="1"], span[style*="color"], font[color]').forEach(el => {
-    if (el.classList?.contains("repeat-badge")) return;
-    const parent = el.parentNode;
-    while (el.firstChild) parent.insertBefore(el.firstChild, el);
-    parent.removeChild(el);
+  frag.querySelectorAll("[data-custom-paint='1']").forEach(el => {
+    while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el);
+    el.remove();
   });
   range.insertNode(frag);
   ed.normalize();
-  window.getSelection()?.removeAllRanges();
+  if (sel) sel.removeAllRanges();
   savedCtxRange = null;
-  touchSelTrigger?.classList.remove("show");
-  closeEditorCtxMenu();
   upd("sozler", ed.innerHTML);
-  renderChordDiagrams();
-  showToast("Seçili alandaki renk temizlendi");
+  showToast("Seçim boyası temizlendi");
 }
+
+function buildCtxSwatches(container, currentHex, onPick) {
+  if (!container) return;
+  container.innerHTML = CTX_PALETTE.map(c =>
+    `<button type="button" class="ctx-swatch ${c.toLowerCase() === currentHex.toLowerCase() ? "active" : ""}" data-sw="${c}" style="background:${c}" title="${c}"></button>`
+  ).join("") + `<input type="color" class="ctx-color-picker" value="${currentHex}" title="Özel Renk Seç">`;
+
+  container.querySelectorAll(".ctx-swatch").forEach(btn => {
+    btn.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      onPick(btn.dataset.sw);
+    });
+  });
+  const picker = container.querySelector(".ctx-color-picker");
+  if (picker) {
+    picker.addEventListener("input", e => {
+      e.stopPropagation();
+      onPick(e.target.value, true);
+    });
+    picker.addEventListener("change", e => {
+      e.stopPropagation();
+      onPick(e.target.value, false);
+    });
+  }
+}
+
+function closeEditorCtxMenu() {
+  ctxMenu?.classList.remove("open");
+}
+
+function openEditorCtxMenu(clientX, clientY, targetNode = null) {
+  if (!cur || !ctxMenu) return;
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    savedCtxRange = sel.getRangeAt(0).cloneRange();
+  }
+
+  const refNode = targetNode || savedCtxRange?.commonAncestorContainer || sel?.anchorNode;
+  activeCtxBracket = getEnclosingBracket(refNode);
+  const hasTextSel = Boolean(savedCtxRange && !savedCtxRange.collapsed && savedCtxRange.toString().trim());
+
+  $("ctxBracketAdd").style.display = activeCtxBracket ? "none" : "flex";
+  $("ctxBracketEditRow").style.display = activeCtxBracket ? "flex" : "none";
+  $("ctxPaintClear").style.display = hasTextSel ? "flex" : "none";
+
+  const curBrkCol = activeCtxBracket?.dataset?.brkColor || activeBracketColor;
+  buildCtxSwatches($("ctxBracketSwatches"), curBrkCol, (col, keepOpen = false) => {
+    activeBracketColor = col;
+    localStorage.bracketColor = col;
+    if (activeCtxBracket) {
+      applyBracketColorToEl(activeCtxBracket, col);
+      upd("sozler", ed.innerHTML);
+      if (!keepOpen) {
+        closeEditorCtxMenu();
+        showToast("Parantez rengi değiştirildi");
+      }
+    }
+  });
+
+  buildCtxSwatches($("ctxPaintSwatches"), activePaintColor, (col, keepOpen = false) => {
+    activePaintColor = col;
+    localStorage.customPaintColor = col;
+    if (!keepOpen) {
+      paintSelectedRangeWithColor(col);
+      closeEditorCtxMenu();
+    }
+  });
+
+  ctxMenu.classList.add("open");
+  const mw = ctxMenu.offsetWidth || 235;
+  const mh = ctxMenu.offsetHeight || 220;
+  const left = Math.max(8, Math.min(window.innerWidth - mw - 8, clientX));
+  const top = Math.max(8, Math.min(window.innerHeight - mh - 8, clientY));
+  ctxMenu.style.left = left + "px";
+  ctxMenu.style.top = top + "px";
+}
+
+// Sağ Tık Dinleyicisi
+ed.addEventListener("contextmenu", e => {
+  if (!cur || alignMode || keyMode || document.body.classList.contains("stage")) return;
+  const sel = window.getSelection();
+  const hasSel = sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer);
+  const brk = getEnclosingBracket(e.target);
+  if (!hasSel && !brk) return;
+
+  e.preventDefault();
+  e.stopPropagation();
+  if (hasSel) {
+    savedCtxRange = sel.getRangeAt(0).cloneRange();
+  } else if (brk) {
+    const r = document.createRange();
+    r.selectNodeContents(brk);
+    savedCtxRange = r;
+  }
+  openEditorCtxMenu(e.clientX, e.clientY, e.target);
+});
+
+// Dokunmatik Seçim Tetikleyicisi
+function syncTouchSelectionTrigger() {
+  if (!ctxTouchBtn) return;
+  if (!cur || alignMode || keyMode || document.body.classList.contains("stage")) {
+    ctxTouchBtn.classList.remove("show");
+    return;
+  }
+  const sel = window.getSelection();
+  const hasSel = sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer) && sel.toString().trim().length > 0;
+  if (hasSel) {
+    savedCtxRange = sel.getRangeAt(0).cloneRange();
+    if (lastPointerType === "touch" || resolveViewMode() !== "pc") {
+      ctxTouchBtn.classList.add("show");
+    }
+  } else if (!ctxMenu?.classList.contains("open")) {
+    ctxTouchBtn.classList.remove("show");
+  }
+}
+
+document.addEventListener("selectionchange", syncTouchSelectionTrigger);
+ed.addEventListener("touchend", () => setTimeout(syncTouchSelectionTrigger, 40));
+
+ctxTouchBtn?.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  e.stopPropagation();
+  const r = ctxTouchBtn.getBoundingClientRect();
+  openEditorCtxMenu(r.left, r.top - 190);
+});
+
+$("ctxBracketAdd")?.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  e.stopPropagation();
+  wrapSelectionInBracket(activeBracketColor);
+  closeEditorCtxMenu();
+  ctxTouchBtn?.classList.remove("show");
+});
+
+$("ctxBracketRemove")?.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (activeCtxBracket) removeBracketEl(activeCtxBracket);
+  closeEditorCtxMenu();
+});
 
 $("ctxPaintBtn")?.addEventListener("pointerdown", e => {
   e.preventDefault();
-  paintSelectedRangeWithCustomColor();
+  e.stopPropagation();
+  paintSelectedRangeWithColor(activePaintColor);
+  closeEditorCtxMenu();
+  ctxTouchBtn?.classList.remove("show");
 });
 
-$("ctxSwatches")?.addEventListener("pointerdown", e => {
-  const sw = e.target.closest(".ctx-swatch");
-  if (!sw) return;
+$("ctxPaintClear")?.addEventListener("pointerdown", e => {
   e.preventDefault();
-  paintSelectedRangeWithCustomColor(sw.dataset.col);
-});
-
-$("ctxClearPaintBtn")?.addEventListener("pointerdown", e => {
-  e.preventDefault();
+  e.stopPropagation();
   clearCustomPaintInSelection();
+  closeEditorCtxMenu();
+  ctxTouchBtn?.classList.remove("show");
+});
+
+ctxMenu?.addEventListener("pointerdown", e => e.stopPropagation());
+document.addEventListener("pointerdown", e => {
+  if (ctxMenu?.classList.contains("open") && !ctxMenu.contains(e.target) && e.target !== ctxTouchBtn) {
+    closeEditorCtxMenu();
+  }
 });
 
 // --- AKOR BOYA (ORİJİNAL) ---
