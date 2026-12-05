@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
   <link rel="manifest" href="manifest.json">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,10 +37,6 @@
       <button id="tDn" title="1 Yarım Ses Pesleştir (1)">♭ −1</button>
       <button id="tRs" title="Orijinal Tona Dön (2)">Ton: 0</button>
       <button id="tUp" title="1 Yarım Ses Tizleştir (3)">♯ +1</button>
-    </div>
-    <div id="gCustomPaint" class="pill-group hide" data-tbtn="gCustomPaint" title="Metin içinden seçtiğiniz kısmı istediğiniz renge tek seferde boyayın">
-      <button id="bCustomPaint" title="Seçili metni yandaki renge boya">🖌️ Boya</button>
-      <input type="color" id="customPaintColor" value="#38BDF8" title="Boyama Rengini Seç">
     </div>
     <button id="bRedMode" class="hide" data-tbtn="bRedMode" title="Açıkken metin seçip 'B' tuşuna veya '🎨 Boya' butonuna basınca tüm eşleşenleri kırmızı yapar">🔴 Akor Boya</button>
     <button id="bPaintNow" class="hide on" style="display:none" title="Seçili metni ve tüm eşleşenlerini kırmızıya boya">🎨 Boya</button>
@@ -114,6 +110,7 @@
       <div id="edWrap">
         <div id="ed" contenteditable="false" spellcheck="false" data-ph="☰ Liste&#10;Soldan bir şarkı seç ya da ＋ ile yeni şarkı ekle.&#10;&#10;İpuçları:&#10;• 🎸 Kütüphane butonundan PC'deki .png akor görsellerini topluca yükleyebilirsin&#10;• 👁️ Görünüm menüsünden Telefon / Tablet / PC düzenini seçebilirsin&#10;• 🎯 Hizala: Kırmızı akora tıkla ve istediğin harfin üstüne ışınla"></div>
         <div id="ghost"></div>
+        <div id="brkLayer" aria-hidden="true"></div>
         <div id="alignFloat" class="align-float-bar" role="toolbar" aria-label="Dokunmatik Akor Hizalama">
           <span id="afLabel" class="af-label"></span>
           <button type="button" id="afLeft" title="1 karakter sola kaydır">◀</button>
@@ -207,6 +204,6 @@
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 </body>
 </html>

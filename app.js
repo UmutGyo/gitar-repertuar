@@ -138,7 +138,6 @@ const TOOLBAR_ITEMS = [
   { id: "bScroll", label: "⬇️ Kaydır" },
   { id: "gSpeed", label: "⚡ Kaydırma Hızı (− / +)" },
   { id: "gTon", label: "♭/♯ Transpoze (Ton)" },
-  { id: "gCustomPaint", label: "🖌️ Seçimi Boya (Renk Seçici)" },
   { id: "bRedMode", label: "🔴 Akor Boya" },
   { id: "bAlign", label: "🎯 Hizala" },
   { id: "bChordsPanel", label: "🎹 Akorlar Paneli" },
@@ -1254,6 +1253,7 @@ function show(keep, animate = false) {
 }
 
 ed.oninput = () => {
+  ed.querySelectorAll(".brk:empty").forEach(s => s.remove());
   upd("sozler", ed.innerHTML);
   renderChordDiagrams();
 };
@@ -1546,50 +1546,36 @@ $("tDn").onclick = () => transpose(-1);
 $("tUp").onclick = () => transpose(1);
 $("tRs").onclick = () => transpose(-off);
 
-// --- BAĞIMSIZ SEÇİMLİ METİN BOYAMA (AKOR BOYA'DAN BAĞIMSIZ) ---
-let savedCustomRange = null;
-const customColorInp = $("customPaintColor");
+// --- SAĞ TIK MENÜSÜ: SEÇİLİ METNİ BOYA + YAN PARANTEZ ---
+const PAINT_SWATCHES = ["#FF2A2A", "#F97316", "#FACC15", "#22C55E", "#38BDF8", "#A78BFA", "#F472B6", "#FFFFFF"];
+const BRK_REPS = ["", "x2", "x3", "x4"];
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+const getPaintColor = () => localStorage.customPaintColor || "#38BDF8";
 
-if (customColorInp) {
-  customColorInp.value = localStorage.customPaintColor || "#38BDF8";
-  customColorInp.oninput = e => {
-    localStorage.customPaintColor = e.target.value;
-  };
-}
+let ctxRange = null;      // menü açılırken seçili metin
+let ctxTarget = null;     // düzenlenen mevcut parantez (span.brk)
+let brkNewRep = localStorage.brkRep ?? "x2";
+let brkNewSz = clampN(+localStorage.brkSz || 3, 1, 6);
 
-function captureCustomSelectionRange() {
+function currentEdRange() {
   const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
-  const range = sel.getRangeAt(0);
-  if (ed.contains(range.commonAncestorContainer)) {
-    savedCustomRange = range.cloneRange();
-  }
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+  const r = sel.getRangeAt(0);
+  return ed.contains(r.commonAncestorContainer) ? r.cloneRange() : null;
 }
 
-document.addEventListener("selectionchange", captureCustomSelectionRange);
-ed.addEventListener("mouseup", captureCustomSelectionRange);
-ed.addEventListener("touchend", () => setTimeout(captureCustomSelectionRange, 30));
+function findBrk(node) {
+  const el = node && (node.nodeType === 3 ? node.parentElement : node);
+  const b = el && el.closest ? el.closest(".brk") : null;
+  return b && ed.contains(b) ? b : null;
+}
 
-function paintSelectedRangeWithCustomColor() {
+function paintRange(range, col) {
   if (!cur) return showToast("Önce bir şarkı seçin");
-  const sel = window.getSelection();
-  let range = null;
-
-  if (sel && sel.rangeCount > 0 && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-    range = sel.getRangeAt(0).cloneRange();
-  } else if (savedCustomRange && ed.contains(savedCustomRange.commonAncestorContainer) && !savedCustomRange.collapsed) {
-    range = savedCustomRange.cloneRange();
-  }
-
-  if (!range) {
-    return showToast("Önce boyanacak metni seçin");
-  }
-
-  const col = customColorInp ? customColorInp.value : "#38BDF8";
+  if (!range || range.collapsed) return showToast("Önce boyanacak metni seçin");
   const span = document.createElement("span");
   span.dataset.customPaint = "1";
   span.style.color = col;
-
   try {
     const frag = range.extractContents();
     frag.querySelectorAll("span, font").forEach(el => {
@@ -1600,23 +1586,326 @@ function paintSelectedRangeWithCustomColor() {
     range.insertNode(span);
     ed.normalize();
   } catch {
+    const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
     document.execCommand("styleWithCSS", false, true);
     document.execCommand("foreColor", false, col);
   }
-
-  if (sel) sel.removeAllRanges();
-  savedCustomRange = null;
+  window.getSelection()?.removeAllRanges();
   upd("sozler", ed.innerHTML);
   showToast("Seçili metin boyandı");
 }
 
-$("bCustomPaint")?.addEventListener("pointerdown", e => {
-  e.preventDefault();
-  captureCustomSelectionRange();
-  paintSelectedRangeWithCustomColor();
+function addBracket() {
+  if (!cur || !ctxRange) return showToast("Önce parantezlenecek metni seçin");
+  const range = ctxRange.cloneRange();
+  const span = document.createElement("span");
+  span.className = "brk";
+  span.dataset.rep = brkNewRep;
+  span.dataset.sz = String(brkNewSz);
+  try {
+    span.appendChild(range.extractContents());
+    range.insertNode(span);
+  } catch {
+    try { range.surroundContents(span); }
+    catch { return showToast("Bu seçime parantez eklenemedi"); }
+  }
+  ed.normalize();
+  window.getSelection()?.removeAllRanges();
+  upd("sozler", ed.innerHTML);
+  scheduleBrackets(true);
+  showToast("Parantez eklendi");
+}
+
+function removeBracket(span) {
+  if (!span || !span.parentNode) return;
+  while (span.firstChild) span.parentNode.insertBefore(span.firstChild, span);
+  span.remove();
+  ed.normalize();
+  upd("sozler", ed.innerHTML);
+  scheduleBrackets(true);
+  showToast("Parantez kaldırıldı");
+}
+
+// --- Menü ---
+const ctxMenu = document.createElement("div");
+ctxMenu.id = "ctxMenu";
+document.body.appendChild(ctxMenu);
+
+function repRowHtml(act, curRep) {
+  const custom = curRep && !BRK_REPS.includes(curRep);
+  return `<div class="ctx-row">` +
+    BRK_REPS.map(r => `<button data-act="${act}" data-v="${r}" class="${curRep === r ? "on" : ""}">${r || "Yok"}</button>`).join("") +
+    `<button data-act="${act}" data-v="__custom" class="${custom ? "on" : ""}" title="Özel yazı">✎${custom ? " " + esc(curRep) : ""}</button></div>`;
+}
+
+function renderCtx() {
+  const col = getPaintColor();
+  let h = "";
+  if (ctxRange) {
+    h += `<div class="ctx-title">🖌️ Seçili Metni Boya</div>
+      <div class="ctx-sw">${PAINT_SWATCHES.map(c => `<button class="ctx-swb" data-pc="${c}" style="background:${c}" title="${c}"></button>`).join("")}</div>
+      <div class="ctx-row">
+        <button data-act="paintLast">🖌️ Son renk<i class="ctx-dot" style="background:${col}"></i></button>
+        <input type="color" id="customPaintColor" value="${col}" title="Özel renk seç ve boya">
+      </div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-title">［ Yan Parantez Ekle (sağda yazı)</div>
+      ${repRowHtml("newRep", brkNewRep)}
+      <div class="ctx-row"><button data-act="newSzDn">−</button><span>Boyut ${brkNewSz}</span><button data-act="newSzUp">+</button></div>
+      <button class="wide on" data-act="addBrk">［ Seçili Yere Parantez Ekle</button>`;
+  }
+  if (ctxTarget) {
+    const rep = ctxTarget.dataset.rep || "";
+    const sz = clampN(+ctxTarget.dataset.sz || 3, 1, 6);
+    if (h) h += `<div class="ctx-sep"></div>`;
+    h += `<div class="ctx-title">［ Bu Parantezi Düzenle</div>
+      ${repRowHtml("editRep", rep)}
+      <div class="ctx-row"><button data-act="editSzDn">−</button><span>Boyut ${sz}</span><button data-act="editSzUp">+</button></div>
+      <button class="wide danger" data-act="delBrk">🗑️ Parantezi Kaldır</button>`;
+  }
+  ctxMenu.innerHTML = h;
+}
+
+function closeCtx() {
+  ctxMenu.classList.remove("open");
+  ctxRange = null;
+  ctxTarget = null;
+}
+
+function openCtx(x, y, range, target) {
+  if (!range && !target) return;
+  ctxRange = range;
+  ctxTarget = target;
+  hideCtxChip();
+  renderCtx();
+  ctxMenu.classList.add("open");
+  const w = ctxMenu.offsetWidth, hgt = ctxMenu.offsetHeight;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  let left = Math.min(x, vw - w - 8);
+  let top = y + 6;
+  if (top + hgt > vh - 8) top = Math.max(8, y - hgt - 6);
+  if (top + hgt > vh - 8) top = Math.max(8, vh - hgt - 8);
+  ctxMenu.style.left = Math.max(8, left) + "px";
+  ctxMenu.style.top = top + "px";
+}
+
+function askCustomRep(curVal) {
+  const v = prompt("Parantezin sağına yazılacak yazı (örn: x2, 2 kez, nakarat):", curVal || "x2");
+  return v === null ? null : v.trim();
+}
+
+function setPaintColor(col) {
+  localStorage.customPaintColor = col;
+}
+
+function doPaint(col) {
+  setPaintColor(col);
+  const r = ctxRange;
+  closeCtx();
+  paintRange(r, col);
+}
+
+// seçimi kaybetmemek için menüde mousedown'u engelle (renk kutusu hariç)
+ctxMenu.addEventListener("mousedown", e => { if (e.target.tagName !== "INPUT") e.preventDefault(); });
+ctxMenu.addEventListener("input", e => {
+  if (e.target.id === "customPaintColor") setPaintColor(e.target.value);
 });
+ctxMenu.addEventListener("change", e => {
+  if (e.target.id === "customPaintColor") doPaint(e.target.value);
+});
+ctxMenu.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.pc) return doPaint(b.dataset.pc);
+  const act = b.dataset.act;
+  switch (act) {
+    case "paintLast": doPaint(getPaintColor()); break;
+    case "newRep": {
+      let v = b.dataset.v;
+      if (v === "__custom") { v = askCustomRep(brkNewRep); if (v === null) return; }
+      brkNewRep = v; localStorage.brkRep = v; renderCtx(); break;
+    }
+    case "newSzDn": case "newSzUp":
+      brkNewSz = clampN(brkNewSz + (act === "newSzUp" ? 1 : -1), 1, 6);
+      localStorage.brkSz = brkNewSz; renderCtx(); break;
+    case "addBrk": { addBracket(); closeCtx(); break; }
+    case "editRep": {
+      if (!ctxTarget) return;
+      let v = b.dataset.v;
+      if (v === "__custom") { v = askCustomRep(ctxTarget.dataset.rep); if (v === null) return; }
+      ctxTarget.dataset.rep = v;
+      upd("sozler", ed.innerHTML); scheduleBrackets(true); renderCtx(); break;
+    }
+    case "editSzDn": case "editSzUp": {
+      if (!ctxTarget) return;
+      const s = clampN((+ctxTarget.dataset.sz || 3) + (act === "editSzUp" ? 1 : -1), 1, 6);
+      ctxTarget.dataset.sz = String(s);
+      upd("sozler", ed.innerHTML); scheduleBrackets(true); renderCtx(); break;
+    }
+    case "delBrk": { const t = ctxTarget; closeCtx(); removeBracket(t); break; }
+  }
+});
+
+// sağ tık: seçili metin varsa kendi menümüzü aç
+ed.addEventListener("contextmenu", e => {
+  if (!cur) return;
+  const range = currentEdRange();
+  if (!range) return; // seçim yoksa tarayıcının normal menüsü
+  e.preventDefault();
+  openCtx(e.clientX, e.clientY, range, findBrk(range.startContainer));
+});
+
+document.addEventListener("pointerdown", e => {
+  if (ctxMenu.classList.contains("open") && !ctxMenu.contains(e.target)) closeCtx();
+}, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeCtx(); });
+window.addEventListener("resize", closeCtx);
+
+// dokunmatik cihazlarda sağ tık olmadığı için seçimin altında küçük bir kısayol
+const ctxChip = document.createElement("button");
+ctxChip.id = "ctxChip";
+ctxChip.type = "button";
+ctxChip.textContent = "🖌️ Boya / ［ Parantez";
+document.body.appendChild(ctxChip);
+let chipTimer = null;
+function hideCtxChip() { clearTimeout(chipTimer); ctxChip.classList.remove("show"); }
+if (window.matchMedia && matchMedia("(pointer: coarse)").matches) {
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(chipTimer);
+    chipTimer = setTimeout(() => {
+      const r = currentEdRange();
+      if (!r || !cur || ctxMenu.classList.contains("open")) return ctxChip.classList.remove("show");
+      const rects = r.getClientRects();
+      const last = rects[rects.length - 1] || r.getBoundingClientRect();
+      ctxChip.classList.add("show");
+      const w = ctxChip.offsetWidth;
+      ctxChip.style.left = clampN(last.right - w, 8, window.innerWidth - w - 8) + "px";
+      ctxChip.style.top = Math.min(last.bottom + 44, window.innerHeight - 48) + "px";
+    }, 450);
+  });
+  ctxChip.addEventListener("pointerdown", e => e.preventDefault());
+  ctxChip.addEventListener("click", () => {
+    const r = currentEdRange();
+    if (!r) return hideCtxChip();
+    const b = ctxChip.getBoundingClientRect();
+    openCtx(b.left, b.bottom, r, findBrk(r.startContainer));
+  });
+}
+
+// --- Parantez çizimi (metnin üstünde bindirme katmanı; yer kaplamaz) ---
+const brkLayer = $("brkLayer");
+let brkRaf = 0, brkFull = false;
+
+function scheduleBrackets(full) {
+  brkFull = brkFull || !!full;
+  if (brkRaf) return;
+  brkRaf = requestAnimationFrame(() => {
+    brkRaf = 0;
+    const f = brkFull; brkFull = false;
+    renderBrackets(f);
+  });
+}
+
+function brkGeom(span) {
+  const tw = document.createTreeWalker(span, NodeFilter.SHOW_TEXT);
+  const r = document.createRange();
+  let top = Infinity, bottom = -Infinity, last = null, n;
+  while ((n = tw.nextNode())) {
+    if (!n.nodeValue.trim()) continue;
+    r.selectNodeContents(n);
+    for (const q of r.getClientRects()) {
+      if (q.width <= 0 && q.height <= 0) continue;
+      top = Math.min(top, q.top);
+      bottom = Math.max(bottom, q.bottom);
+      if (!last || q.bottom > last.bottom + 1 || (Math.abs(q.bottom - last.bottom) <= 1 && q.right > last.right)) last = q;
+    }
+  }
+  return last ? { top, bottom, last } : null;
+}
+
+function brkDepth(span) {
+  let d = 0, p = span.parentElement;
+  while (p && p !== ed) { if (p.classList?.contains("brk")) d++; p = p.parentElement; }
+  return d;
+}
+
+function renderBrackets(fullPad) {
+  if (!brkLayer) return;
+  ed.querySelectorAll(".brk").forEach(s => { if (!s.textContent && !s.querySelector("br,img")) s.remove(); });
+  const spans = [...ed.querySelectorAll(".brk")];
+  brkLayer.textContent = "";
+
+  const dims = spans.map(s => {
+    const sz = clampN(+s.dataset.sz || 3, 1, 6);
+    return { s, sz, w: 4 + sz * 2, t: Math.max(1.5, sz * 0.7), depth: brkDepth(s) };
+  });
+
+  if (fullPad) {
+    ed.classList.remove("has-brk");
+    if (dims.length) {
+      const base = parseFloat(getComputedStyle(ed).paddingLeft) || 16;
+      const need = Math.max(...dims.map(d => 4 + (d.depth + 1) * (d.w + 3))) + 4;
+      if (need > base) {
+        ed.style.setProperty("--brk-pad", need + "px");
+        ed.classList.add("has-brk");
+      }
+    }
+  }
+  if (!dims.length) return;
+
+  const wr = brkLayer.getBoundingClientRect();
+  const edFont = parseFloat(getComputedStyle(ed).fontSize) || 16;
+  const frag = document.createDocumentFragment();
+  const openFor = (span, ev) => { ev.preventDefault(); ev.stopPropagation(); openCtx(ev.clientX, ev.clientY, null, span); };
+
+  dims.forEach(({ s, sz, w, t, depth }) => {
+    const g = brkGeom(s);
+    if (!g) return;
+    const x = 3 + depth * (w + 3);
+    const y = g.top - wr.top, h = g.bottom - g.top;
+
+    const hit = document.createElement("div");
+    hit.className = "brk-hit";
+    hit.title = "Parantezi düzenlemek için tıkla";
+    hit.style.cssText = `left:${x - 2}px;top:${y}px;width:${w + 8}px;height:${h}px`;
+    const line = document.createElement("div");
+    line.className = "brk-line";
+    const rad = Math.min(w, 8);
+    line.style.cssText = `width:${w}px;border-width:${t}px 0 ${t}px ${t}px;border-radius:${rad}px 0 0 ${rad}px`;
+    hit.appendChild(line);
+    hit.onclick = ev => openFor(s, ev);
+    hit.oncontextmenu = ev => openFor(s, ev);
+    frag.appendChild(hit);
+
+    const rep = s.dataset.rep || "";
+    if (rep) {
+      const lb = document.createElement("div");
+      lb.className = "brk-rep";
+      lb.textContent = rep;
+      const fs = Math.max(11, edFont * (0.5 + sz * 0.1));
+      const lh = g.last.bottom - g.last.top;
+      lb.style.cssText = `left:${Math.min(g.last.right - wr.left + 8, wr.width - 44)}px;top:${g.last.top - wr.top}px;height:${lh}px;font-size:${fs}px`;
+      lb.onclick = ev => openFor(s, ev);
+      lb.oncontextmenu = ev => openFor(s, ev);
+      frag.appendChild(lb);
+    }
+  });
+  brkLayer.appendChild(frag);
+}
+
+if (brkLayer) {
+  new MutationObserver(() => scheduleBrackets(true)).observe(ed, {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ["data-rep", "data-sz"]
+  });
+  ed.addEventListener("scroll", () => { scheduleBrackets(false); if (ctxMenu.classList.contains("open")) closeCtx(); hideCtxChip(); }, { passive: true });
+  ed.addEventListener("transitionend", () => scheduleBrackets(true));
+  window.addEventListener("resize", () => scheduleBrackets(true));
+  if (window.ResizeObserver) new ResizeObserver(() => scheduleBrackets(true)).observe(ed);
+  setTimeout(() => scheduleBrackets(true), 400);
+}
 
 // --- AKOR BOYA (ORİJİNAL) ---
 let savedPaintWord = "";

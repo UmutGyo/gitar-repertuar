@@ -138,22 +138,6 @@ button.danger {
 .pill-group button:hover { background: var(--sel); color: var(--fg); }
 .pill-group span { padding: 0 5px; font-size: 12px; font-weight: 700; color: var(--ac); }
 
-/* Üst Çubuk Özel Renk Boyama Grubu */
-#gCustomPaint input[type="color"] {
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
-  padding: 1px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  cursor: pointer;
-}
-#gCustomPaint input[type="color"]::-webkit-color-swatch-wrapper { padding: 1px; }
-#gCustomPaint input[type="color"]::-webkit-color-swatch {
-  border-radius: 4px;
-  border: 1px solid var(--bd);
-}
 
 /* BARLAR */
 .bar {
@@ -1148,3 +1132,113 @@ body.view-pc #rightDock {
   }
   #printArea.two-col { column-count: 2; column-gap: 24px; column-rule: 1px dashed #999; }
 }
+
+/* ===== YAN PARANTEZ (SOLDA, METNİ KAYDIRMAZ) ===== */
+#brkLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+  background: transparent;
+  border: none;
+}
+.brk-hit {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+.brk-line {
+  position: absolute;
+  top: 0; bottom: 0; left: 2px;
+  background: transparent;
+  border-style: solid;
+  border-right: none;
+  border-color: var(--ac);
+  box-sizing: border-box;
+  transition: filter 0.15s var(--ease);
+}
+.brk-hit:hover .brk-line { filter: brightness(1.35) drop-shadow(0 0 3px var(--ac)); }
+.brk-rep {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: pre;
+  font-weight: 800;
+  color: var(--ac);
+  background: transparent;
+  border: none;
+  padding: 0;
+  line-height: 1;
+}
+#ed.has-brk { padding-left: var(--brk-pad, 16px); }
+
+/* ===== SAĞ TIK MENÜSÜ (BOYA + PARANTEZ) ===== */
+#ctxMenu {
+  display: none;
+  position: fixed;
+  z-index: 1200;
+  width: 244px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--sec);
+  border: 1px solid var(--ac);
+  border-radius: 10px;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.78);
+  animation: popIn 0.16s var(--ease);
+  user-select: none;
+  -webkit-user-select: none;
+}
+#ctxMenu.open { display: flex; }
+#ctxMenu .ctx-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ac);
+  background: transparent;
+  border: none;
+  padding: 2px 2px 0;
+}
+#ctxMenu .ctx-sep { height: 1px; background: var(--bd); border: none; margin: 2px 0; }
+#ctxMenu .ctx-row { display: flex; align-items: center; gap: 5px; background: transparent; border: none; }
+#ctxMenu .ctx-row > button { flex: 1; min-width: 0; padding: 4px 4px; min-height: 30px; font-size: 12px; }
+#ctxMenu .ctx-row > span { flex: 1; text-align: center; font-size: 12px; font-weight: 700; background: transparent; border: none; }
+#ctxMenu button.wide { width: 100%; }
+#ctxMenu .ctx-sw { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; background: transparent; border: none; }
+#ctxMenu .ctx-swb { min-height: 24px; height: 24px; padding: 0; border-radius: 6px; border: 1px solid var(--bd); }
+#ctxMenu .ctx-swb:hover { transform: scale(1.15); border-color: var(--fg); }
+#ctxMenu .ctx-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--fg); vertical-align: -1px; margin-left: 4px; }
+#ctxMenu input[type="color"] {
+  width: 38px; min-width: 38px; height: 30px; min-height: 30px; padding: 1px;
+  border-radius: 6px; cursor: pointer; flex: none;
+}
+#ctxMenu input[type="color"]::-webkit-color-swatch-wrapper { padding: 1px; }
+#ctxMenu input[type="color"]::-webkit-color-swatch { border-radius: 4px; border: none; }
+#ctxMenu button.danger { border-color: #f87171; color: #f87171; }
+
+#ctxChip {
+  display: none;
+  position: fixed;
+  z-index: 1100;
+  padding: 5px 12px;
+  min-height: 32px;
+  border-radius: 16px;
+  font-weight: 700;
+  border: 1px solid var(--ac);
+  background: var(--sec);
+  color: var(--ac);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7);
+}
+#ctxChip.show { display: inline-flex; }
+
+/* PDF ÇIKTISINDA PARANTEZ (SADELEŞTİRİLMİŞ) */
+#printArea .brk { border-left: 2px solid #000; padding-left: 5px; }
+#printArea .brk:not([data-rep=""])::after { content: " " attr(data-rep); font-weight: 700; }
