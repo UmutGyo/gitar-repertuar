@@ -1861,17 +1861,21 @@ function renderBrackets(fullPad) {
   const spans = [...ed.querySelectorAll(".brk")];
   brkLayer.textContent = "";
 
+  const phone = document.body.classList.contains("view-phone");
   const dims = spans.map(s => {
     const sz = clampN(+s.dataset.sz || 3, 1, 6);
-    return { s, sz, w: 4 + sz * 2, t: Math.max(1.5, sz * 0.7), depth: brkDepth(s) };
+    return phone
+      ? { s, sz, w: 3 + sz * 1.4, t: Math.max(1.2, sz * 0.5), depth: brkDepth(s) }
+      : { s, sz, w: 4 + sz * 2, t: Math.max(1.5, sz * 0.7), depth: brkDepth(s) };
   });
 
   const edFont = parseFloat(getComputedStyle(ed).fontSize) || 16;
   dims.forEach(d => {
     d.rep = d.s.dataset.rep || "";
-    d.fs = Math.max(11, edFont * (0.5 + d.sz * 0.1));
-    d.lw = d.rep ? Math.ceil(d.rep.length * d.fs * 0.62) + 4 : 0;
-    d.slot = d.lw + (d.lw ? 3 : 0) + d.w + 3;
+    d.vert = phone;   // telefonda yazı dikey: sadece 1 satır genişliği kadar yer kaplar
+    d.fs = phone ? Math.max(10, Math.min(15, edFont * (0.4 + d.sz * 0.07))) : Math.max(11, edFont * (0.5 + d.sz * 0.1));
+    d.lw = !d.rep ? 0 : d.vert ? Math.ceil(d.fs) + 2 : Math.ceil(d.rep.length * d.fs * 0.62) + 4;
+    d.slot = d.lw + (d.lw ? (phone ? 2 : 3) : 0) + d.w + (phone ? 2 : 3);
   });
 
   if (fullPad) {
@@ -1891,12 +1895,12 @@ function renderBrackets(fullPad) {
   const frag = document.createDocumentFragment();
   const openFor = (span, ev) => { ev.preventDefault(); ev.stopPropagation(); openCtx(ev.clientX, ev.clientY, null, span); };
 
-  dims.forEach(({ s, w, t, depth, rep, fs, lw, slot }) => {
+  dims.forEach(({ s, w, t, depth, rep, fs, lw, slot, vert }) => {
     const g = brkGeom(s);
     if (!g) return;
     const col = s.dataset.c || "";
     const x0 = 3 + depth * slot;                 // etiket başlangıcı
-    const x = x0 + (lw ? lw + 3 : 0);            // parantez çizgisi
+    const x = x0 + (lw ? lw + (vert ? 2 : 3) : 0);            // parantez çizgisi
     const y = g.top - wr.top, h = g.bottom - g.top;
 
     const hit = document.createElement("div");
@@ -1916,7 +1920,9 @@ function renderBrackets(fullPad) {
       const lb = document.createElement("div");
       lb.className = "brk-rep";
       lb.textContent = rep;
-      lb.style.cssText = `left:${x0}px;width:${lw}px;justify-content:flex-end;top:${y + h / 2 - fs}px;height:${fs * 2}px;font-size:${fs}px` + (col ? `;color:${col}` : "");
+      lb.style.cssText = vert
+        ? `left:${x0}px;width:${lw}px;top:${y}px;height:${h}px;display:block;writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;line-height:${lw}px;font-size:${fs}px` + (col ? `;color:${col}` : "")
+        : `left:${x0}px;width:${lw}px;justify-content:flex-end;top:${y + h / 2 - fs}px;height:${fs * 2}px;font-size:${fs}px` + (col ? `;color:${col}` : "");
       lb.onclick = ev => openFor(s, ev);
       lb.oncontextmenu = ev => openFor(s, ev);
       frag.appendChild(lb);
@@ -1933,6 +1939,7 @@ if (brkLayer) {
   ed.addEventListener("scroll", () => { scheduleBrackets(false); if (ctxMenu.classList.contains("open")) closeCtx(); hideCtxChip(); }, { passive: true });
   ed.addEventListener("transitionend", () => scheduleBrackets(true));
   window.addEventListener("resize", () => scheduleBrackets(true));
+  new MutationObserver(() => scheduleBrackets(true)).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   if (window.ResizeObserver) new ResizeObserver(() => scheduleBrackets(true)).observe(ed);
   setTimeout(() => scheduleBrackets(true), 400);
 }

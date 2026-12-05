@@ -1176,7 +1176,7 @@ body.view-pc #rightDock {
   padding: 0;
   line-height: 1;
 }
-#ed.has-brk { padding-left: var(--brk-pad, 16px); }
+#ed.has-brk { padding-left: var(--brk-pad, 16px) !important; }
 
 /* ===== SAĞ TIK MENÜSÜ (BOYA + PARANTEZ) ===== */
 #ctxMenu {
