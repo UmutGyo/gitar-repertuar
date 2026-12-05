@@ -138,6 +138,23 @@ button.danger {
 .pill-group button:hover { background: var(--sel); color: var(--fg); }
 .pill-group span { padding: 0 5px; font-size: 12px; font-weight: 700; color: var(--ac); }
 
+/* Üst Çubuk Özel Renk Boyama Grubu */
+#gCustomPaint input[type="color"] {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 1px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+#gCustomPaint input[type="color"]::-webkit-color-swatch-wrapper { padding: 1px; }
+#gCustomPaint input[type="color"]::-webkit-color-swatch {
+  border-radius: 4px;
+  border: 1px solid var(--bd);
+}
+
 /* BARLAR */
 .bar {
   display: flex;
@@ -472,11 +489,11 @@ section#centerPane {
   min-height: 0;
 }
 
-/* NOTEPAD TARZI SIKI SATIR ARALIĞI + SOL PARANTEZ İÇİN YER KAPLAMAYAN SOL BOŞLUK */
+/* NOTEPAD TARZI SIKI SATIR ARALIĞI */
 #ed {
   flex: 1;
   overflow: auto;
-  padding: 12px 18px 12px 24px;
+  padding: 12px 16px;
   line-height: 1.05;
   background: var(--inp);
   font-size: var(--ed-size);
@@ -486,138 +503,12 @@ section#centerPane {
   touch-action: pan-x pan-y;
   transition: font-size 0.25s var(--ease);
 }
-#ed p, #ed div:not(.repeat-bracket), #ed span, #ed font {
+#ed p, #ed div, #ed span, #ed font {
   margin: 0 !important;
   padding: 0;
   line-height: 1.05;
 }
 #ed.align-cursor { cursor: crosshair; }
-
-/* SOL TARAFTAN YER KAPLAMAYAN YAN PARANTEZ (REPEAT BRACKET) */
-#ed .repeat-bracket {
-  position: relative;
-  display: inline-block;
-  vertical-align: top;
-  margin: 1px 0 !important;
-  padding: var(--brk-pad, 3px) 0 var(--brk-pad, 3px) 0 !important;
-  line-height: 1.05;
-}
-
-/* Sol dikey köşeli parantez: sol boşluğun (-12px) içine taşar, akor hizalamasını 1 piksel bile bozmaz */
-#ed .repeat-bracket::before {
-  content: "";
-  position: absolute;
-  left: -12px;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  border-left: var(--brk-w, 2.5px) solid var(--ac);
-  border-top: var(--brk-w, 2.5px) solid var(--ac);
-  border-bottom: var(--brk-w, 2.5px) solid var(--ac);
-  border-top-left-radius: 5px;
-  border-bottom-left-radius: 5px;
-  pointer-events: none;
-}
-
-/* Sağ tarafta x2, x3 etiketi */
-#ed .repeat-bracket[data-rep]:not([data-rep=""])::after {
-  content: attr(data-rep);
-  display: inline-block;
-  margin-left: 10px;
-  padding: 1px 6px;
-  font-size: 0.78em;
-  font-weight: 700;
-  color: var(--ac);
-  background: color-mix(in srgb, var(--ac) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ac) 45%, transparent);
-  border-radius: 5px;
-  vertical-align: middle;
-  user-select: none;
-}
-
-/* SAĞ TIK BAĞLAM MENÜSÜ */
-.ed-ctx-menu {
-  display: none;
-  position: fixed;
-  z-index: 1200;
-  min-width: 240px;
-  max-width: calc(100vw - 16px);
-  background: var(--sec);
-  border: 1.5px solid var(--ac);
-  border-radius: 10px;
-  padding: 9px;
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.85);
-  flex-direction: column;
-  gap: 7px;
-  animation: popIn 0.14s var(--ease);
-}
-.ed-ctx-menu.open { display: flex; }
-
-.ctx-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ac);
-  margin-bottom: 5px;
-  text-align: left;
-}
-.ctx-btn-row {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.ctx-btn-row button {
-  flex: 1;
-  min-height: 26px;
-  padding: 2px 6px;
-  font-size: 11px;
-}
-.ctx-slider-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  font-size: 11px;
-}
-.ctx-slider-row input[type="range"] {
-  flex: 1;
-  min-height: 20px;
-  padding: 0;
-  border: none;
-  background: transparent;
-}
-.ctx-divider {
-  height: 1px;
-  background: var(--bd);
-}
-.ctx-paint-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.ctx-paint-row input[type="color"] {
-  width: 34px;
-  height: 28px;
-  min-height: 28px;
-  padding: 1px;
-  cursor: pointer;
-}
-.ctx-swatches {
-  display: flex;
-  gap: 5px;
-  margin-top: 6px;
-  justify-content: space-between;
-}
-.ctx-swatch {
-  width: 24px;
-  height: 22px;
-  min-height: 22px;
-  padding: 0;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-}
-.ctx-swatch:hover {
-  transform: scale(1.12);
-}
 
 body.key-locked #ed,
 body.key-locked #tab {
@@ -633,7 +524,7 @@ body.key-locked #tab {
   border-radius: 2px;
 }
 
-/* SABİT KONUMLU DOKUNMATİK AKOR HİZALAMA ÇUBUĞU */
+/* SABİT KONUMLU DOKUNMATİK AKOR HİZALAMA ÇUBUĞU (AKORLA BİRLİKTE KAYMAZ) */
 .align-float-bar {
   display: none;
   position: absolute;
@@ -1031,7 +922,7 @@ body.stage #ed { font-size: max(24px, var(--ed-size)); }
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-/* Dialogs */
+/* Dialogs (KAYDIRILABİLİR VE TAŞMA YAPMAYAN YAPI) */
 dialog {
   background: var(--sec);
   color: var(--fg);
@@ -1198,7 +1089,7 @@ body.view-phone aside#side.open { transform: translateX(0); }
 body.view-phone #title { font-size: 15px; }
 body.view-phone #info, body.view-phone #tagsBar { padding: 3px 5px; gap: 3px; }
 body.view-phone #info select { flex: 1 1 105px; max-width: 48%; min-height: 30px; font-size: 12px; }
-body.view-phone #ed { padding: 8px 10px 8px 18px; }
+body.view-phone #ed { padding: 8px 10px; }
 body.view-phone #rightDock {
   width: 100% !important;
   max-width: none;
@@ -1250,36 +1141,10 @@ body.view-pc #rightDock {
     left: 0;
     top: 0;
     width: 100%;
-    padding-left: 16px;
     background: #fff !important;
     color: #000 !important;
     font-weight: bold !important;
     white-space: pre-wrap;
-  }
-  #printArea .repeat-bracket {
-    position: relative;
-    display: inline-block;
-  }
-  #printArea .repeat-bracket::before {
-    content: "";
-    position: absolute;
-    left: -12px;
-    top: 0;
-    bottom: 0;
-    width: 6px;
-    border-left: var(--brk-w, 2.5px) solid #000;
-    border-top: var(--brk-w, 2.5px) solid #000;
-    border-bottom: var(--brk-w, 2.5px) solid #000;
-    border-top-left-radius: 5px;
-    border-bottom-left-radius: 5px;
-  }
-  #printArea .repeat-bracket[data-rep]:not([data-rep=""])::after {
-    content: attr(data-rep);
-    margin-left: 10px;
-    padding: 1px 5px;
-    border: 1px solid #000;
-    border-radius: 4px;
-    font-size: 0.8em;
   }
   #printArea.two-col { column-count: 2; column-gap: 24px; column-rule: 1px dashed #999; }
 }
