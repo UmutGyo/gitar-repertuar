@@ -1872,7 +1872,7 @@ function renderBrackets(fullPad) {
   const edFont = parseFloat(getComputedStyle(ed).fontSize) || 16;
   dims.forEach(d => {
     d.rep = d.s.dataset.rep || "";
-    d.vert = phone;   // telefonda yazı dikey: sadece 1 satır genişliği kadar yer kaplar
+    d.vert = true;   // her görünümde yazı dikey: sadece 1 satır genişliği kadar yer kaplar
     d.fs = phone ? Math.max(10, Math.min(15, edFont * (0.4 + d.sz * 0.07))) : Math.max(11, edFont * (0.5 + d.sz * 0.1));
     d.lw = !d.rep ? 0 : d.vert ? Math.ceil(d.fs) + 2 : Math.ceil(d.rep.length * d.fs * 0.62) + 4;
     d.slot = d.lw + (d.lw ? (phone ? 2 : 3) : 0) + d.w + (phone ? 2 : 3);
@@ -2075,7 +2075,7 @@ function nudgeSelectedChord(dir, recordHistory = true) {
     }
   } else {
     const prev = el.previousSibling;
-    if (prev && prev.nodeType === 3 && prev.nodeValue.length > 0) {
+    if (prev && prev.nodeType === 3 && prev.nodeValue.endsWith(" ")) {
       prev.nodeValue = prev.nodeValue.slice(0, -1);
       const next = el.nextSibling;
       if (next && next.nodeType === 3) next.nodeValue = " " + next.nodeValue;
@@ -2180,8 +2180,180 @@ ed.addEventListener("pointermove", e => {
   }
 });
 
+// --- SATIR MODELİ: <br>, metin içi "\n" ve <div>/<p> satırlarını aynı şekilde ele alır ---
+function buildLines() {
+  const lines = [];
+  let cur = { pieces: [], end: null };
+  const endLine = end => { cur.end = end; lines.push(cur); cur = { pieces: [], end: null }; };
+  const walk = parent => {
+    for (const ch of Array.from(parent.childNodes)) {
+      if (ch.nodeType === 3) {
+        const v = ch.nodeValue;
+        let from = 0;
+        for (let i = 0; i <= v.length; i++) {
+          if (i === v.length) {
+            if (i > from) cur.pieces.push({ node: ch, from, to: i });
+          } else if (v[i] === "\n") {
+            if (i > from) cur.pieces.push({ node: ch, from, to: i });
+            endLine({ kind: "text", node: ch, offset: i });
+            from = i + 1;
+          }
+        }
+      } else if (ch.nodeType === 1) {
+        const tag = ch.tagName;
+        if (tag === "BR") {
+          endLine({ kind: "before", ref: ch });
+        } else if (tag === "DIV" || tag === "P") {
+          if (cur.pieces.length) {
+            const lp = cur.pieces[cur.pieces.length - 1];
+            endLine({ kind: "text", node: lp.node, offset: lp.to });
+          }
+          const before = lines.length;
+          walk(ch);
+          if (cur.pieces.length) {
+            const lp = cur.pieces[cur.pieces.length - 1];
+            endLine({ kind: "text", node: lp.node, offset: lp.to });
+          } else if (lines.length === before) {
+            endLine({ kind: "append", parent: ch });
+          }
+        } else if (tag !== "STYLE" && tag !== "SCRIPT") {
+          walk(ch);
+        }
+      }
+    }
+  };
+  walk(ed);
+  if (cur.pieces.length) {
+    const lp = cur.pieces[cur.pieces.length - 1];
+    endLine({ kind: "text", node: lp.node, offset: lp.to });
+  }
+  return lines;
+}
+
+function lineRect(line) {
+  let top = Infinity, bottom = -Infinity;
+  const r = document.createRange();
+  const take = rects => { for (const q of rects) { if (q.height <= 0) continue; top = Math.min(top, q.top); bottom = Math.max(bottom, q.bottom); } };
+  for (const p of line.pieces) {
+    try { r.setStart(p.node, p.from); r.setEnd(p.node, p.to); take(r.getClientRects()); } catch {}
+  }
+  if (top === Infinity) {
+    const en = line.end;
+    try {
+      if (en.kind === "before") take(en.ref.getClientRects());
+      else if (en.kind === "text") {
+        r.setStart(en.node, en.offset);
+        r.setEnd(en.node, Math.min(en.offset + 1, en.node.nodeValue.length));
+        take(r.getClientRects());
+      } else if (en.kind === "append") take(en.parent.getClientRects());
+    } catch {}
+  }
+  return top === Infinity ? null : { top, bottom };
+}
+
+function pickLineIndex(lines, clientY) {
+  let best = -1, bestD = Infinity;
+  lines.forEach((ln, i) => {
+    const rc = lineRect(ln);
+    if (!rc) return;
+    const d = clientY < rc.top ? rc.top - clientY : clientY > rc.bottom ? clientY - rc.bottom : 0;
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
+// metin düğümünü böl ve (parent, before) ekleme noktası döndür; düz renkli span'ların içinden çıkar (.brk içinden çıkmaz)
+function splitPoint(node, offset) {
+  const len = node.nodeValue.length;
+  let before;
+  if (offset <= 0) before = node;
+  else if (offset >= len) before = node.nextSibling;
+  else before = node.splitText(offset);
+  let parent = node.parentNode;
+  while (parent && parent !== ed && /^(SPAN|FONT)$/.test(parent.tagName) && !parent.classList.contains("brk")) {
+    if (before === parent.firstChild) { before = parent; parent = parent.parentNode; }
+    else if (before === null) { before = parent.nextSibling; parent = parent.parentNode; }
+    else break;
+  }
+  return { parent, before };
+}
+
+function endPoint(line) {
+  const en = line.end;
+  if (en.kind === "text") return splitPoint(en.node, en.offset);
+  if (en.kind === "before") return { parent: en.ref.parentNode, before: en.ref };
+  return { parent: en.parent, before: null };
+}
+
+function moveChordTo(clientX, clientY) {
+  if (!alignSel || !alignSel.el) return;
+  const oldEl = alignSel.el;
+  const chordText = alignSel.text;
+  // DOM yenilendiyse (eski akor ekranda değil) klonlamamak için dur
+  if (!ed.contains(oldEl)) { clearAlignSel(); showToast("Şarkı yenilendi, akoru tekrar seçin"); return; }
+
+  const lines0 = buildLines();
+  const idx = pickLineIndex(lines0, clientY);
+  if (idx < 0) { clearAlignSel(); return; }
+
+  const { cw } = getCharMetrics();
+  const edStyle = getComputedStyle(ed);
+  const padL = parseFloat(edStyle.paddingLeft) || 16;
+  const edRect = ed.getBoundingClientRect();
+  const col = Math.max(0, Math.round((clientX - edRect.left - padL + ed.scrollLeft) / cw));
+
+  pushAlignHistory();
+
+  // eski akoru boşlukla değiştir (satır genişliği korunur)
+  const oldParent = oldEl.parentNode;
+  if (oldParent) {
+    oldParent.replaceChild(document.createTextNode(" ".repeat(chordText.length)), oldEl);
+    oldParent.normalize();
+  }
+  clearAlignSel();
+
+  const lines = buildLines();
+  const line = lines[Math.min(idx, lines.length - 1)];
+  if (!line) return;
+
+  const newSpan = document.createElement("span");
+  newSpan.style.color = "#FF2A2A";
+  newSpan.textContent = chordText;
+
+  const total = line.pieces.reduce((s, p) => s + (p.to - p.from), 0);
+  let pt, pad = 0, eat = true;
+  if (col >= total) {
+    pt = endPoint(line);
+    pad = col - total;
+    eat = false;
+  } else {
+    let acc = 0;
+    for (const p of line.pieces) {
+      const l = p.to - p.from;
+      if (col < acc + l) { pt = splitPoint(p.node, p.from + (col - acc)); break; }
+      acc += l;
+    }
+    if (!pt) { pt = endPoint(line); pad = Math.max(0, col - total); eat = false; }
+  }
+  if (!pt || !pt.parent) return;
+
+  // yeni akorun altındaki boşlukları tüket (sonraki akorlar/sözler kaymasın)
+  if (eat && pt.before && pt.before.nodeType === 3) {
+    const m = pt.before.nodeValue.match(/^ +/);
+    if (m) pt.before.nodeValue = pt.before.nodeValue.slice(Math.min(m[0].length, chordText.length));
+  }
+
+  const frag = document.createDocumentFragment();
+  if (pad) frag.appendChild(document.createTextNode(" ".repeat(pad)));
+  frag.appendChild(newSpan);
+  pt.parent.insertBefore(frag, pt.before);
+  ed.normalize();
+  upd("sozler", ed.innerHTML);
+}
+
 ed.addEventListener("click", e => {
   if (!alignMode || !cur) return;
+  if (alignSel && !ed.contains(alignSel.el)) clearAlignSel();
   const isTouch = lastPointerType === "touch";
   const targetSpan = e.target.closest("span, font");
 
@@ -2229,61 +2401,8 @@ ed.addEventListener("click", e => {
     return;
   }
 
-  // Klonlamayı önleyen temiz taşıma işlemi
-  pushAlignHistory();
-  const { cw } = getCharMetrics();
-  const edStyle = getComputedStyle(ed);
-  const padL = parseFloat(edStyle.paddingLeft) || 16;
-  const edRect = ed.getBoundingClientRect();
-  const clickCol = Math.max(0, Math.round((e.clientX - edRect.left - padL + ed.scrollLeft) / cw));
-
-  const chordText = alignSel.text;
-  const oldEl = alignSel.el;
-
-  const range = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
-  let targetLineEl = range ? (range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer) : ed;
-  while (targetLineEl && targetLineEl.parentElement !== ed && targetLineEl !== ed) {
-    targetLineEl = targetLineEl.parentElement;
-  }
-
-  // Eski düğümü DOM'dan tamamen çıkar ve yerine boşluk koy
-  const oldParent = oldEl.parentNode;
-  if (oldParent) {
-    oldParent.replaceChild(document.createTextNode(" ".repeat(chordText.length)), oldEl);
-    oldParent.normalize();
-  }
-  clearAlignSel();
-
-  const newSpan = document.createElement("span");
-  newSpan.style.color = "#FF2A2A";
-  newSpan.textContent = chordText;
-
-  if (!targetLineEl || targetLineEl === ed) {
-    const div = document.createElement("div");
-    div.appendChild(document.createTextNode(" ".repeat(clickCol)));
-    div.appendChild(newSpan);
-    ed.appendChild(div);
-  } else {
-    const plain = targetLineEl.textContent || "";
-    if (clickCol >= plain.length) {
-      targetLineEl.appendChild(document.createTextNode(" ".repeat(clickCol - plain.length)));
-      targetLineEl.appendChild(newSpan);
-    } else if (range && range.startContainer.nodeType === 3 && ed.contains(range.startContainer)) {
-      const tn = range.startContainer;
-      const offIdx = Math.min(range.startOffset, tn.nodeValue.length);
-      const before = tn.nodeValue.slice(0, offIdx);
-      const after = tn.nodeValue.slice(offIdx);
-      const frag = document.createDocumentFragment();
-      if (before) frag.appendChild(document.createTextNode(before));
-      frag.appendChild(newSpan);
-      if (after) frag.appendChild(document.createTextNode(after));
-      tn.parentNode.replaceChild(frag, tn);
-    } else {
-      targetLineEl.appendChild(newSpan);
-    }
-  }
-  ed.normalize();
-  upd("sozler", ed.innerHTML);
+  // Temiz taşıma: satır yapısından (BR / \n / DIV) bağımsız çalışır, klonlamaz
+  moveChordTo(e.clientX, e.clientY);
 });
 
 ed.addEventListener("keydown", e => {
