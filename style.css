@@ -1440,3 +1440,221 @@ dialog::backdrop {
   }
   .dropdown-panel, #ctxMenu { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--sec); }
 }
+
+
+/* =====================================================================
+   MODERN GÖRÜNÜM KATMANI
+   Sadece görünümü değiştirir; işleyiş, düzen ve fonksiyonlara dokunmaz.
+   Söz alanı (#ed), tab alanı ve akor hizalaması sabit genişlikli fontta kalır.
+   ===================================================================== */
+:root {
+  --ui-font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "SF Pro Text", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --r-sm: 9px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --hair: color-mix(in srgb, var(--fg) 9%, transparent);
+  --lift: color-mix(in srgb, var(--sec) 80%, var(--fg) 8%);
+}
+
+/* --- Arayüz yazı tipi (editör / tab / akor alanları HARİÇ) --- */
+body, button, select, input,
+.bar, .bar *, #title, .title-strip *,
+.dockHead, .dockHead *, .dockTitle, .dockTitle *,
+#list *, #tagf *, #tags *,
+.dropdown-panel, .dropdown-panel *,
+#toast, #ctxMenu, #ctxMenu *, #ctxChip,
+#stageBanner, #stageBanner *, .glass-card, .glass-card *,
+.restore-top-btn, .align-float-bar, .align-float-bar *,
+dialog :not(textarea):not(pre):not(code):not([contenteditable]) {
+  font-family: var(--ui-font) !important;
+  letter-spacing: -0.004em;
+}
+
+/* --- Düğmeler: cam gibi katmanlı, parlak çerçeveli --- */
+button, select, input, textarea { border-radius: var(--r-sm); }
+button {
+  font-weight: 600;
+  background: linear-gradient(180deg, var(--lift), color-mix(in srgb, var(--sec) 94%, var(--fg) 2%));
+  border-color: color-mix(in srgb, var(--bd) 80%, transparent);
+  box-shadow: inset 0 1px 0 var(--hair), 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+button:hover {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--lift) 88%, var(--ac) 12%), color-mix(in srgb, var(--sec) 90%, var(--ac) 8%));
+  border-color: var(--ac);
+  box-shadow: inset 0 1px 0 var(--hair), 0 6px 16px rgba(0, 0, 0, 0.32), 0 0 14px color-mix(in srgb, var(--ac) 34%, transparent);
+}
+button:disabled { opacity: 0.5; transform: none; box-shadow: none; cursor: not-allowed; }
+button.on {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ac) 80%, #fff 20%), var(--ac) 55%, color-mix(in srgb, var(--ac) 82%, #000 18%));
+  color: var(--acf);
+  border-color: color-mix(in srgb, var(--ac) 65%, #fff 35%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px color-mix(in srgb, var(--ac) 40%, transparent);
+}
+button.on::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.34) 50%, transparent 70%);
+  transform: translateX(-130%);
+  pointer-events: none;
+}
+button.on:hover::after { animation: sheen 0.75s var(--soft); }
+@keyframes sheen { to { transform: translateX(130%); } }
+button.danger { background: linear-gradient(135deg, #ef4444, #dc2626); border-color: #f87171; color: #fff; }
+.pill-group { border-radius: var(--r-sm); background: color-mix(in srgb, var(--inp) 85%, transparent); }
+.pill-group button { background: transparent; box-shadow: none; }
+.pill-group button:hover { background: color-mix(in srgb, var(--ac) 18%, var(--sel)); box-shadow: none; }
+.mini-btn { border-radius: 7px; }
+
+input, select, textarea { border-color: color-mix(in srgb, var(--bd) 80%, transparent); background: color-mix(in srgb, var(--inp) 92%, transparent); }
+
+/* --- Üst çubuk: yüzen cam panel + akan ışık çizgisi --- */
+header#top.bar {
+  margin: 7px 8px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--sec) 78%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 var(--hair);
+  animation: dropIn 0.6s var(--spring) backwards;
+}
+header.bar.glass-bar::after {
+  height: 2px;
+  bottom: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--ac) 25%, color-mix(in srgb, var(--ac) 35%, #fff) 50%, var(--ac) 75%, transparent 100%);
+  background-size: 200% 100%;
+  opacity: 0.75;
+  animation: lineFlow 5s linear infinite;
+}
+@keyframes lineFlow { to { background-position: 200% 0; } }
+@keyframes dropIn {
+  from { opacity: 0; transform: translateY(-16px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.restore-top-btn { border-radius: 0 0 var(--r-md) var(--r-md); }
+
+/* --- Sayfa açılışında yumuşak belirme --- */
+section#centerPane { animation: fadeOnly 0.7s 0.12s var(--soft) backwards; }
+#rightDock { animation: fadeOnly 0.7s 0.22s var(--soft) backwards; }
+
+/* --- Şarkı başlığı: akan degrade --- */
+.title-strip { padding-top: 8px; }
+#title {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: linear-gradient(90deg, var(--fg) 0%, var(--ac) 35%, color-mix(in srgb, var(--ac) 40%, #fff) 50%, var(--ac) 65%, var(--fg) 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: titleShine 9s linear infinite;
+}
+@keyframes titleShine { to { background-position: -220% 0; } }
+body.stage #title { animation: none; }
+section#centerPane {
+  background-image: radial-gradient(70% 150px at 50% 0, color-mix(in srgb, var(--ac) 11%, transparent), transparent);
+}
+
+/* --- Paneller: başlıklar degrade, ince ışık --- */
+.dockHead, .dockTitle {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sec) 84%, var(--fg) 6%), color-mix(in srgb, var(--bg) 55%, var(--sec)));
+  border-bottom-color: color-mix(in srgb, var(--ac) 28%, var(--bd));
+  letter-spacing: 0.02em;
+  box-shadow: inset 0 1px 0 var(--hair);
+}
+.bar { border-bottom-color: color-mix(in srgb, var(--bd) 70%, transparent); }
+.resizer-v, .resizer-h { background: color-mix(in srgb, var(--bd) 55%, transparent); }
+.resizer-v:hover, .resizer-v.active, .resizer-h:hover, .resizer-h.active {
+  background: var(--ac);
+  box-shadow: 0 0 12px var(--glow);
+}
+
+/* --- Repertuar listesi: kart gibi satırlar --- */
+#list { padding: 6px; }
+.song {
+  position: relative;
+  padding: 9px 12px;
+  margin-bottom: 5px;
+  border: 1px solid transparent;
+  border-bottom: 1px solid var(--hair);
+  border-radius: var(--r-md);
+}
+.song:hover {
+  background: color-mix(in srgb, var(--sel) 85%, transparent);
+  border-color: var(--hair);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}
+.song.sel {
+  border: 1px solid color-mix(in srgb, var(--ac) 45%, transparent);
+  border-left: 3px solid var(--ac);
+  border-radius: var(--r-md);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35), 0 0 16px color-mix(in srgb, var(--ac) 18%, transparent);
+}
+.song-title { font-weight: 600; letter-spacing: -0.006em; }
+.song span.x { border-radius: 8px; }
+.song-dot { box-shadow: 0 0 6px currentColor; }
+
+/* --- Arama ve etiketler --- */
+#q { border-radius: 999px; padding-left: 14px; }
+#tagf button, #tags button { border-radius: 999px; padding: 3px 11px; min-height: 28px; }
+
+/* --- Akor kartları --- */
+.chordCard { border-radius: var(--r-md); background: linear-gradient(180deg, var(--lift), var(--sec)); }
+
+/* --- Menüler, pencereler, bildirim --- */
+.dropdown-panel, #ctxMenu {
+  border-radius: var(--r-lg);
+  border-color: color-mix(in srgb, var(--ac) 30%, var(--bd));
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.6), inset 0 1px 0 var(--hair);
+}
+.dropdown-panel > button { border-radius: var(--r-sm); }
+dialog {
+  border-radius: var(--r-lg);
+  border: 1px solid color-mix(in srgb, var(--ac) 32%, var(--bd));
+}
+dialog .dh {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sec) 84%, var(--fg) 6%), var(--sec));
+  border-bottom: 1px solid color-mix(in srgb, var(--ac) 28%, var(--bd));
+}
+#toast { border-radius: 999px; padding-left: 20px; padding-right: 20px; font-weight: 600; }
+.align-float-bar { border-radius: var(--r-lg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+
+/* --- Kaydırma çubukları --- */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ac) 32%, var(--bd));
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--ac); background-clip: padding-box; border: 2px solid transparent; }
+
+/* --- Giriş ekranı: hareketli aurora --- */
+#login {
+  background:
+    radial-gradient(50% 45% at 28% 30%, color-mix(in srgb, var(--ac) 26%, transparent), transparent 70%),
+    radial-gradient(45% 40% at 74% 70%, color-mix(in srgb, color-mix(in srgb, var(--ac) 55%, #8b5cf6) 22%, transparent), transparent 70%),
+    var(--bg);
+  background-size: 150% 150%, 150% 150%, auto;
+  animation: auroraShift 16s ease-in-out infinite alternate;
+}
+@keyframes auroraShift {
+  from { background-position: 0% 0%, 100% 100%, 0 0; }
+  to { background-position: 100% 60%, 0% 20%, 0 0; }
+}
+.glass-card {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--ac) 28%, var(--bd));
+  background: color-mix(in srgb, var(--sec) 78%, transparent);
+}
+.glass-card input { border-radius: 12px; }
+
+/* --- Telefon: biraz daha kompakt --- */
+@media (max-width: 700px) {
+  header#top.bar { margin: 4px 5px 0; padding: 5px 7px; border-radius: 14px; }
+}
+
+#top > button, #top > .pill-group { flex-shrink: 0; }
