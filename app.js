@@ -3204,6 +3204,7 @@ let spRefresh = localStorage.spRefreshToken || "";
 let spExpires = +localStorage.spExpiresAt || 0;
 let spLastError = "";
 let spShowCreateFallback = false;
+let spSummaryHtml = "";
 
 function saveSpTokens(access, refresh, expiresIn) {
   spToken = access || "";
@@ -3220,6 +3221,7 @@ function clearSpTokens() {
   spExpires = 0;
   spLastError = "";
   spShowCreateFallback = false;
+  spSummaryHtml = "";
   delete localStorage.spAccessToken;
   delete localStorage.spRefreshToken;
   delete localStorage.spExpiresAt;
@@ -3337,14 +3339,20 @@ async function ensureValidSpotifyToken() {
 async function spFetch(path, opts = {}) {
   const tok = await ensureValidSpotifyToken();
   if (!tok) throw new Error("Spotify oturumu kapalı. Lütfen yeniden giriş yapın.");
+  const { _retried, ...fetchOpts } = opts;
   const res = await fetch(`https://api.spotify.com/v1${path}`, {
-    ...opts,
+    ...fetchOpts,
     headers: {
       Authorization: `Bearer ${tok}`,
       "Content-Type": "application/json",
       ...(opts.headers || {})
     }
   });
+  if (res.status === 429 && !opts._retried) {
+    const wait = Math.min(15, (+res.headers.get("Retry-After") || 2)) * 1000;
+    await new Promise(r => setTimeout(r, wait));
+    return spFetch(path, { ...opts, _retried: true });
+  }
   if (res.status === 401) {
     clearSpTokens();
     throw new Error("Spotify oturum süresi doldu (401). Lütfen tekrar giriş yapın.");
@@ -3460,72 +3468,255 @@ async function createPersonalPlaylistAndSync(logEl, rerenderFn) {
   }
 }
 
+// ---------- AKILLI EŞLEŞTİRME ----------
+const SP_NOISE_RE = /\b(live|canli|remix|karaoke|instrumental|cover|tribute|acoustic|akustik|versiyon|sped|slowed|reverb|nightcore|8d)\b/;
+
+function spNorm(s) {
+  return String(s || "")
+    .toLocaleLowerCase("tr").replace(/ı/g, "i")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+const spTok = s => spNorm(s).split(" ").filter(Boolean);
+const spTrackUrl = uri => `https://open.spotify.com/track/${String(uri).split(":").pop()}`;
+
+function spScore(qTok, qNorm, track) {
+  const baseTitle = (track.name || "").replace(/\s*[\(\[][^\)\]]*[\)\]]/g, " ").replace(/\s+-\s+.*$/, " ");
+  const tTok = spTok(baseTitle);
+  const aTok = spTok((track.artists || []).map(a => a.name).join(" "));
+  const all = new Set([...tTok, ...aTok]);
+  const qSet = new Set(qTok);
+  const covered = qTok.length ? qTok.filter(t => all.has(t)).length / qTok.length : 0;
+  const tCov = tTok.length ? tTok.filter(t => qSet.has(t)).length / tTok.length : 0;
+  let s = 0.55 * covered + 0.45 * tCov;
+  if (SP_NOISE_RE.test(spNorm(track.name)) && !SP_NOISE_RE.test(qNorm)) s -= 0.35;
+  const artistHit = aTok.some(t => qSet.has(t) && !tTok.includes(t));
+  return { s, artistHit };
+}
+
+function spCandLabel(t) {
+  const art = (t.artists || []).map(a => a.name).join(", ");
+  const yr = (t.album?.release_date || "").slice(0, 4);
+  return `${t.name}${art ? " — " + art : ""}${t.album?.name ? " · " + t.album.name : ""}${yr ? " (" + yr + ")" : ""}`;
+}
+
+async function scanOne(r) {
+  const q = cleanSongQuery(r.name);
+  const qTok = spTok(q);
+  if (!qTok.length) return;
+  const qNorm = spNorm(q);
+  let items = [];
+  try {
+    const res = await spFetch(`/search?q=${encodeURIComponent(q)}&type=track&limit=10`);
+    items = res?.tracks?.items || [];
+  } catch (e) {
+    if (!e.status) throw e;       // oturum hatası: tüm taramayı durdur
+    r.error = true;
+    return;
+  }
+  const seen = new Set();
+  const cands = [];
+  items.forEach((t, idx) => {
+    if (!t?.uri || seen.has(t.uri)) return;
+    seen.add(t.uri);
+    const { s, artistHit } = spScore(qTok, qNorm, t);
+    cands.push({ uri: t.uri, label: spCandLabel(t), url: spTrackUrl(t.uri), s, artistHit, idx, artistId: t.artists?.[0]?.id || t.artists?.[0]?.name || "" });
+  });
+  cands.sort((a, b) => b.s - a.s || a.idx - b.idx);
+  if (!cands.length) return;
+  r.cands = cands.slice(0, 6);
+  const best = cands[0];
+  if (best.s < 0.75) { r.status = "none"; return; }       // güvenilir eşleşme yok: otomatik ekleme
+  const rivals = cands.filter(c => c.s >= best.s - 0.05 && c.artistId !== best.artistId);
+  r.pick = 0;
+  if (best.artistHit || rivals.length === 0) { r.status = "auto"; r.include = true; }
+  else r.status = "check";                                  // aynı şarkı farklı sanatçılarla var: sen seç
+}
+
+async function scanRepertoire(entries, existing, logEl) {
+  const results = entries.map(([id, s]) => ({ id, name: s.name, cands: [], pick: -1, status: "none", include: false, inList: false }));
+  const todo = [];
+  results.forEach((r, i) => {
+    const sv = songs[r.id]?.spUri;
+    if (sv) {
+      r.cands = [{ uri: sv, label: songs[r.id].spLabel || sv, url: spTrackUrl(sv), s: 1 }];
+      r.pick = 0; r.status = "saved"; r.include = true;
+    } else todo.push(i);
+  });
+  const total = todo.length;
+  let done = 0;
+  const worker = async () => {
+    while (todo.length) {
+      const i = todo.shift();
+      await scanOne(results[i]);
+      done++;
+      if (done % 3 === 0 || done === total) {
+        logEl.innerHTML = `<div>2/3 • Aranıyor (${done}/${total}) — ${results.length - total} şarkı daha önce eşleştirilmişti</div>`;
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  results.forEach(r => { r.inList = r.pick >= 0 && existing.has(r.cands[r.pick].uri); });
+  return results;
+}
+
+// ---------- ONAY EKRANI ----------
+function openSpReview(results, plMeta, rerenderFn, existing) {
+  const dlg = $("dlg");
+  let showAll = false;
+  const needs = r => r.status === "check" || r.status === "none";
+  const badge = r => ({
+    saved: ["#22c55e", "✓ kayıtlı"], auto: ["#22c55e", "✓ eşleşti"],
+    check: ["#f59e0b", "⚠ sen seç"], none: ["#f87171", "✗ emin değilim"]
+  }[r.status]);
+
+  const rowHtml = (r, i) => {
+    const [col, txt] = badge(r);
+    const opts = r.cands.map((c, k) => `<option value="${k}" ${r.pick === k ? "selected" : ""}>${esc(c.label)}</option>`).join("");
+    return `<div class="spRow" data-i="${i}" style="border:1px solid var(--bd);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;background:var(--inp)">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:600;font-size:13px">
+        <input type="checkbox" class="spChk" ${r.include && r.pick >= 0 ? "checked" : ""} ${r.pick < 0 ? "disabled" : ""} ${r.inList ? "disabled" : ""}>
+        <span style="min-width:0;overflow-wrap:anywhere">${esc(r.name)}</span>
+        <span style="margin-left:auto;font-size:11px;white-space:nowrap;color:${r.inList ? "#38BDF8" : col}">${r.inList ? "● listede var" : txt}</span>
+      </label>
+      ${r.cands.length ? `<select class="spSel" style="width:100%;font-size:12px">${opts}<option value="-1" ${r.pick < 0 ? "selected" : ""}>— Ekleme (atla) —</option></select>` : `<div style="font-size:12px;opacity:.7">${r.error ? "Arama hatası, tekrar deneyin." : "Spotify'da sonuç bulunamadı."}</div>`}
+      ${r.pick >= 0 ? `<a class="spLink" href="${r.cands[r.pick].url}" target="_blank" rel="noopener" style="font-size:11px;color:#1DB954;text-decoration:none">↗ Spotify'da dinle</a>` : ""}
+    </div>`;
+  };
+
+  const counts = () => {
+    const add = results.filter(r => r.include && r.pick >= 0 && !r.inList);
+    return { add: new Set(add.map(r => r.cands[r.pick].uri)).size };
+  };
+
+  const render = () => {
+    const attention = results.map((r, i) => [r, i]).filter(([r]) => needs(r));
+    const rest = results.map((r, i) => [r, i]).filter(([r]) => !needs(r));
+    const nIn = results.filter(r => r.inList).length;
+    dlg.innerHTML = `
+      <div class="dh"><span>🎧 Eşleşmeleri Kontrol Et</span><button id="spRvX">✕</button></div>
+      <div style="padding:12px;display:flex;flex-direction:column;gap:10px;max-width:640px">
+        <div style="font-size:12px;line-height:1.5;opacity:.9">
+          <b>${esc(plMeta?.name || "Çalma listesi")}</b> listesine eklenecek şarkıları onayla.
+          ✓ olanlar güvenli eşleşti, <b style="color:#f59e0b">⚠ / ✗</b> olanlar için doğru sürümü sen seç.
+          Seçtiklerin hatırlanır, bir dahaki sefere sorulmaz.
+        </div>
+        <div style="font-size:12px;opacity:.85">
+          ${attention.length} şarkı kontrol bekliyor • ${rest.length} şarkı otomatik hazır • ${nIn} tanesi listede zaten var
+        </div>
+        <div id="spRows" style="display:flex;flex-direction:column;gap:8px;max-height:48vh;overflow-y:auto;padding-right:2px">
+          ${attention.map(([r, i]) => rowHtml(r, i)).join("") || `<div style="font-size:12px;opacity:.7">Kontrol bekleyen şarkı yok 🎉</div>`}
+          ${showAll ? rest.map(([r, i]) => rowHtml(r, i)).join("") : ""}
+        </div>
+        <div class="bar" style="border:none;padding:2px 0;gap:8px;flex-wrap:wrap">
+          <button id="spRvAll" class="mini-btn">${showAll ? "Hazır olanları gizle" : "Hazır olanları da göster"}</button>
+          <button id="spRvCheck" class="mini-btn" title="⚠ olanlarda ilk (en olası) sonucu seç">☑ ⚠ olanları ilk sonuçla seç</button>
+        </div>
+        <div class="bar" style="border:none;padding:2px 0;gap:8px;flex-wrap:wrap">
+          <button id="spRvBack">⬅ Geri</button>
+          <button id="spRvGo" class="on" style="background:#1DB954;border-color:#1DB954;color:#081c0f;font-weight:700">✅ Seçilenleri Listeye Ekle (<span id="spRvN">${counts().add}</span>)</button>
+        </div>
+        <div id="spRvLog" style="font-size:12px"></div>
+      </div>`;
+
+    $("spRvX").onclick = () => dlg.close();
+    $("spRvBack").onclick = () => rerenderFn();
+    $("spRvAll").onclick = () => { showAll = !showAll; render(); };
+    $("spRvCheck").onclick = () => {
+      results.forEach(r => { if (r.status === "check" && r.pick >= 0 && !r.inList) r.include = true; });
+      render();
+    };
+    $("spRvGo").onclick = () => commitSpReview();
+  };
+
+  const refreshRow = row => {
+    const r = results[+row.dataset.i];
+    const chk = row.querySelector(".spChk");
+    chk.disabled = r.pick < 0 || r.inList;
+    chk.checked = r.include && r.pick >= 0;
+    const a = row.querySelector(".spLink");
+    if (a && r.pick >= 0) a.href = r.cands[r.pick].url;
+    $("spRvN").textContent = counts().add;
+  };
+
+  dlg.onchange = e => {
+    const row = e.target.closest(".spRow");
+    if (!row) return;
+    const r = results[+row.dataset.i];
+    if (e.target.classList.contains("spSel")) {
+      r.pick = +e.target.value;
+      r.include = r.pick >= 0;
+      r.inList = r.pick >= 0 && existing.has(r.cands[r.pick].uri);
+    } else if (e.target.classList.contains("spChk")) {
+      r.include = e.target.checked;
+    }
+    refreshRow(row);
+  };
+
+  async function commitSpReview() {
+    const btn = $("spRvGo"), log = $("spRvLog");
+    const picks = results.filter(r => r.include && r.pick >= 0);
+    const toAdd = [...new Set(picks.filter(r => !r.inList).map(r => r.cands[r.pick].uri))];
+    if (!picks.length) { log.innerHTML = `<span style="color:#f59e0b">Önce eklenecek şarkı seç.</span>`; return; }
+    btn.disabled = true;
+    btn.textContent = "⏳ Ekleniyor...";
+    try {
+      if (toAdd.length) {
+        log.innerHTML = `<div>${toAdd.length} şarkı listeye ekleniyor...</div>`;
+        await appendUrisToPlaylist(spPlaylistId, toAdd);
+      }
+      log.innerHTML = `<div>Eşleşmeler kaydediliyor...</div>`;
+      const saves = picks.filter(r => r.status !== "saved" || songs[r.id]?.spUri !== r.cands[r.pick].uri);
+      for (let i = 0; i < saves.length; i += 10) {
+        await Promise.all(saves.slice(i, i + 10).map(async r => {
+          const c = r.cands[r.pick];
+          const patch = { spUri: c.uri, spLabel: c.label };
+          if (songs[r.id]) Object.assign(songs[r.id], patch);
+          try { await setDoc(doc(db, "songs", r.id), patch, { merge: true }); } catch {}
+        }));
+      }
+      const skipped = results.filter(r => needs(r) && !r.include).map(r => r.name);
+      spSummaryHtml = `
+        <div style="color:#22c55e;font-weight:600">✅ Eşitleme Tamamlandı! (${esc(plMeta?.name || "Çalma Listesi")})</div>
+        <div style="font-size:12px;margin-top:4px;opacity:.9">
+          • Yeni eklenen: <b>${toAdd.length}</b> şarkı<br>
+          • Listede zaten olan: <b>${picks.filter(r => r.inList).length}</b> şarkı
+        </div>
+        ${skipped.length ? `<div style="margin-top:8px;padding:8px;border-radius:6px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);font-size:12px"><b>Eklenmeyenler (${skipped.length}):</b> ${skipped.map(esc).join(", ")}</div>` : ""}`;
+      showToast(`${toAdd.length} yeni şarkı Spotify listesine eklendi`);
+      rerenderFn();
+    } catch (e) {
+      spLastError = e.message;
+      if (e.status === 403) spShowCreateFallback = true;
+      rerenderFn();
+    }
+  }
+
+  render();
+}
+
 async function syncRepertoireToPlaylist(logEl, syncBtn, rerenderFn) {
-  const songList = sorted().map(([, s]) => s.name).filter(Boolean);
-  if (!songList.length) {
+  const entries = sorted().filter(([, s]) => s.name);
+  if (!entries.length) {
     logEl.innerHTML = `<span style="color:#f59e0b">Repertuvarda eşitlenecek şarkı bulunamadı.</span>`;
     return;
   }
-
   syncBtn.disabled = true;
-  syncBtn.textContent = "⏳ Eşitleniyor...";
+  syncBtn.textContent = "⏳ Taranıyor...";
   spLastError = "";
-
+  spSummaryHtml = "";
   try {
     logEl.innerHTML = `<div>1/3 • Hedef çalma listesi kontrol ediliyor...</div>`;
     const plMeta = await spFetch(`/playlists/${spPlaylistId}?fields=name,collaborative,owner(display_name)`);
-    const existingUris = await fetchExistingPlaylistUris(spPlaylistId);
-
-    logEl.innerHTML = `<div>2/3 • Repertuvardaki ${songList.length} şarkı Spotify'da aranıyor...</div>`;
-    const toAddUris = [];
-    const notFound = [];
-    let alreadyCount = 0;
-
-    for (let i = 0; i < songList.length; i++) {
-      const title = songList[i];
-      const q = cleanSongQuery(title);
-      if (!q) continue;
-      if (i % 4 === 0) {
-        logEl.innerHTML = `<div>2/3 • Aranıyor (${i + 1}/${songList.length}): <b>${esc(title)}</b></div>`;
-      }
-      const searchRes = await spFetch(`/search?q=${encodeURIComponent(q)}&type=track&limit=1`);
-      const track = searchRes?.tracks?.items?.[0];
-      if (!track?.uri) {
-        notFound.push(title);
-      } else if (existingUris.has(track.uri) || toAddUris.includes(track.uri)) {
-        alreadyCount++;
-      } else {
-        toAddUris.push(track.uri);
-      }
-    }
-
-    if (toAddUris.length) {
-      logEl.innerHTML = `<div>3/3 • ${toAddUris.length} yeni şarkı <b>${esc(plMeta.name || "Çalma Listesi")}</b> listesine ekleniyor...</div>`;
-      await appendUrisToPlaylist(spPlaylistId, toAddUris);
-    }
-
+    const existing = await fetchExistingPlaylistUris(spPlaylistId);
+    const results = await scanRepertoire(entries, existing, logEl);
     spShowCreateFallback = false;
-    const nfHtml = notFound.length
-      ? `<div style="margin-top:8px;padding:8px;border-radius:6px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);font-size:12px">
-          <b>Eşleşmeyenler (${notFound.length}):</b> ${notFound.map(esc).join(", ")}
-        </div>`
-      : "";
-
-    logEl.innerHTML = `
-      <div style="color:#22c55e;font-weight:600">✅ Eşitleme Tamamlandı! (${esc(plMeta.name || "Çalma Listesi")})</div>
-      <div style="font-size:12px;margin-top:4px;opacity:.9">
-        • Yeni eklenen: <b>${toAddUris.length}</b> şarkı<br>
-        • Listede zaten mevcut olan: <b>${alreadyCount}</b> şarkı
-      </div>
-      ${nfHtml}`;
-    showToast(`${toAddUris.length} yeni şarkı Spotify listesine eklendi`);
+    openSpReview(results, plMeta, rerenderFn, existing);
   } catch (e) {
     spLastError = e.message;
     if (e.status === 403) spShowCreateFallback = true;
     if (rerenderFn) rerenderFn();
-    else {
-      logEl.innerHTML = `<div style="color:#f87171;font-size:12px;line-height:1.45">❌ <b>Hata:</b> ${esc(e.message)}</div>`;
-    }
+    else logEl.innerHTML = `<div style="color:#f87171;font-size:12px;line-height:1.45">❌ <b>Hata:</b> ${esc(e.message)}</div>`;
   } finally {
     if ($("spSyncGo")) {
       $("spSyncGo").disabled = false;
@@ -3534,12 +3725,24 @@ async function syncRepertoireToPlaylist(logEl, syncBtn, rerenderFn) {
   }
 }
 
+async function resetSpMatches() {
+  const withUri = Object.entries(songs).filter(([, s]) => s.spUri);
+  for (let i = 0; i < withUri.length; i += 10) {
+    await Promise.all(withUri.slice(i, i + 10).map(async ([id, s]) => {
+      s.spUri = ""; s.spLabel = "";
+      try { await setDoc(doc(db, "songs", id), { spUri: "", spLabel: "" }, { merge: true }); } catch {}
+    }));
+  }
+  return withUri.length;
+}
+
 function openSpotifyModal() {
   closeSideDrawer();
   const dlg = $("dlg");
   dlg.dataset.mode = "spotify";
 
   const renderSpModal = () => {
+    dlg.onchange = null;
     const connected = Boolean(spToken && (Date.now() < spExpires || spRefresh));
     const songCount = Object.keys(songs).length;
     const plUrl = `https://open.spotify.com/playlist/${spPlaylistId}`;
@@ -3566,7 +3769,7 @@ function openSpotifyModal() {
             ? `<div style="color:#f87171;line-height:1.45">❌ <b>Hata:</b> ${esc(spLastError)}</div>
                ${spShowCreateFallback ? `<div style="margin-top:8px;color:#fbbf24;line-height:1.4">💡 Spotify Geliştirme Modu ortak (collaborative) listelere dışarıdan eklemeyi engelliyorsa aşağıdaki butonla kendi hesabında yeni liste oluşturup anında aktarabilirsin:</div>` : ""}`
             : connected
-              ? `<span style="opacity:.8">Hazır. Eşitlemeyi başlatmak için aşağıdaki butona basın.</span>`
+              ? (spSummaryHtml || `<span style="opacity:.8">Hazır. Eşitlemeyi başlatmak için aşağıdaki butona basın.</span>`)
               : `<span style="opacity:.8">Başlamak için Spotify hesabınızla giriş yapın.</span>`}
         </div>
 
@@ -3574,6 +3777,7 @@ function openSpotifyModal() {
           ${connected
             ? `<button id="spSyncGo" class="on" style="background:#1DB954;border-color:#1DB954;color:#081c0f;font-weight:700">🔄 Repertuvarı Listeye Aktar</button>
                ${spShowCreateFallback ? `<button id="spCreateOwn" class="on" style="background:#38BDF8;border-color:#38BDF8;color:#082032;font-weight:700">➕ Kendi Hesabımda Liste Oluştur & Aktar</button>` : ""}
+               ${songCount && Object.values(songs).some(s => s.spUri) ? `<button id="spResetMatch" class="mini-btn" title="Kayıtlı Spotify eşleşmelerini unut, baştan ara">🧹 Eşleşmeleri Sıfırla</button>` : ""}
                ${isCustomList ? `<button id="spResetPl" class="mini-btn" title="Varsayılan ortak listeye dön">↩ Ortak Listeye Dön</button>` : ""}
                <button id="spLogout" class="danger">Çıkış Yap</button>`
             : `<button id="spLoginGo" class="on" style="background:#1DB954;border-color:#1DB954;color:#081c0f;font-weight:700">🎧 Spotify ile Giriş Yap</button>`}
@@ -3591,6 +3795,13 @@ function openSpotifyModal() {
       spLastError = "";
       spShowCreateFallback = false;
       renderSpModal();
+    };
+    if ($("spResetMatch")) $("spResetMatch").onclick = async () => {
+      if (!confirm("Kayıtlı tüm Spotify eşleşmeleri unutulsun mu? Bir sonraki eşitlemede şarkılar yeniden aranır.")) return;
+      const n = await resetSpMatches();
+      spSummaryHtml = "";
+      renderSpModal();
+      showToast(`${n} eşleşme sıfırlandı`);
     };
     if ($("spCreateOwn")) $("spCreateOwn").onclick = () => createPersonalPlaylistAndSync($("spLogBox"), renderSpModal);
     if ($("spSyncGo")) $("spSyncGo").onclick = () => syncRepertoireToPlaylist($("spLogBox"), $("spSyncGo"), renderSpModal);
