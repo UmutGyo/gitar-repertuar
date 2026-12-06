@@ -988,6 +988,12 @@ onAuthStateChanged(auth, async u => {
     unsubSettings = onSnapshot(doc(db, "meta", "studio"), snap => {
       if (!snap.exists()) return;
       const d = snap.data();
+      if (Array.isArray(d.spAliasList)) {
+        try {
+          spAliases = Object.fromEntries(d.spAliasList.filter(p => Array.isArray(p) && p[0] && p[1]));
+          localStorage.spAliases = JSON.stringify(spAliases);
+        } catch {}
+      }
       if (Array.isArray(d.rhythms) && d.rhythms.length) {
         customRhythms = d.rhythms;
         localStorage.rhythms = JSON.stringify(customRhythms);
@@ -3206,6 +3212,19 @@ let spLastError = "";
 let spShowCreateFallback = false;
 let spSummaryHtml = "";
 
+// Kısaltma sözlüğü: "dktt" -> "Dolu Kadehi Ters Tut" (herkesle ortak, meta/studio içinde saklanır)
+let spAliases = (() => {
+  try { const o = JSON.parse(localStorage.spAliases || "null"); if (o && typeof o === "object") return o; } catch {}
+  return { dktt: "Dolu Kadehi Ters Tut" };
+})();
+function saveSpAliases() {
+  localStorage.spAliases = JSON.stringify(spAliases);
+  setDoc(doc(db, "meta", "studio"), { spAliasList: Object.entries(spAliases) }, { merge: true }).catch(() => {});
+}
+function spExpand(q) {
+  return String(q || "").split(/\s+/).filter(Boolean).map(w => spAliases[spNorm(w)] || w).join(" ");
+}
+
 function saveSpTokens(access, refresh, expiresIn) {
   spToken = access || "";
   if (refresh) spRefresh = refresh;
@@ -3500,8 +3519,8 @@ function spCandLabel(t) {
   return `${t.name}${art ? " — " + art : ""}${t.album?.name ? " · " + t.album.name : ""}${yr ? " (" + yr + ")" : ""}`;
 }
 
-async function scanOne(r) {
-  const q = cleanSongQuery(r.name);
+async function scanOne(r, queryText) {
+  const q = spExpand(cleanSongQuery(queryText || r.name));
   const qTok = spTok(q);
   if (!qTok.length) return;
   const qNorm = spNorm(q);
@@ -3564,10 +3583,10 @@ async function scanRepertoire(entries, existing, logEl) {
 function openSpReview(results, plMeta, rerenderFn, existing) {
   const dlg = $("dlg");
   let showAll = false;
-  const needs = r => r.status === "check" || r.status === "none";
+  const needs = r => r.status === "check" || r.status === "none" || r.status === "manual";
   const badge = r => ({
     saved: ["#22c55e", "✓ kayıtlı"], auto: ["#22c55e", "✓ eşleşti"],
-    check: ["#f59e0b", "⚠ sen seç"], none: ["#f87171", "✗ emin değilim"]
+    check: ["#f59e0b", "⚠ sen seç"], none: ["#f87171", "✗ emin değilim"], manual: ["#22c55e", "🔎 elle arandı"]
   }[r.status]);
 
   const rowHtml = (r, i) => {
@@ -3580,6 +3599,10 @@ function openSpReview(results, plMeta, rerenderFn, existing) {
         <span style="margin-left:auto;font-size:11px;white-space:nowrap;color:${r.inList ? "#38BDF8" : col}">${r.inList ? "● listede var" : txt}</span>
       </label>
       ${r.cands.length ? `<select class="spSel" style="width:100%;font-size:12px">${opts}<option value="-1" ${r.pick < 0 ? "selected" : ""}>— Ekleme (atla) —</option></select>` : `<div style="font-size:12px;opacity:.7">${r.error ? "Arama hatası, tekrar deneyin." : "Spotify'da sonuç bulunamadı."}</div>`}
+      <div style="display:flex;gap:6px">
+        <input class="spQ" placeholder="Elle ara (örn: Dolu Kadehi Ters Tut şarkı adı)" style="flex:1;min-width:0;font-size:12px">
+        <button class="spFind mini-btn" title="Bu şarkıyı yazdığın metinle yeniden ara">🔎</button>
+      </div>
       ${r.pick >= 0 ? `<a class="spLink" href="${r.cands[r.pick].url}" target="_blank" rel="noopener" style="font-size:11px;color:#1DB954;text-decoration:none">↗ Spotify'da dinle</a>` : ""}
     </div>`;
   };
@@ -3651,6 +3674,35 @@ function openSpReview(results, plMeta, rerenderFn, existing) {
       r.include = e.target.checked;
     }
     refreshRow(row);
+  };
+
+  dlg.onclick = async e => {
+    const btn = e.target.closest(".spFind");
+    if (!btn) return;
+    const row = btn.closest(".spRow");
+    const r = results[+row.dataset.i];
+    const text = row.querySelector(".spQ").value.trim();
+    if (!text) return showToast("Aramak için bir şey yaz");
+    btn.disabled = true;
+    btn.textContent = "⏳";
+    try {
+      Object.assign(r, { cands: [], pick: -1, status: "none", include: false, error: false, inList: false });
+      await scanOne(r, text);
+      if (!r.cands.length) showToast("Sonuç bulunamadı");
+      else {
+        r.status = "manual";
+        r.pick = r.cands[0].s >= 0.6 ? 0 : -1;
+        r.include = r.pick >= 0;
+        r.inList = r.pick >= 0 && existing.has(r.cands[r.pick].uri);
+      }
+    } catch (err) { showToast(err.message); }
+    render();
+  };
+  dlg.onkeydown = e => {
+    if (e.key === "Enter" && e.target.classList?.contains("spQ")) {
+      e.preventDefault();
+      e.target.closest(".spRow").querySelector(".spFind").click();
+    }
   };
 
   async function commitSpReview() {
@@ -3725,6 +3777,49 @@ async function syncRepertoireToPlaylist(logEl, syncBtn, rerenderFn) {
   }
 }
 
+function openSpAliasEditor(backFn) {
+  const dlg = $("dlg");
+  const draw = () => {
+    const rows = Object.entries(spAliases).map(([k, v]) => `
+      <div style="display:flex;gap:6px;align-items:center;font-size:13px;padding:6px 8px;border:1px solid var(--bd);border-radius:8px;background:var(--inp)">
+        <b style="min-width:0">${esc(k)}</b><span style="opacity:.6">→</span><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(v)}</span>
+        <button class="alDel mini-btn" data-k="${esc(k)}" title="Sil">🗑️</button>
+      </div>`).join("") || `<div style="font-size:12px;opacity:.7">Henüz kısaltma yok.</div>`;
+    dlg.innerHTML = `
+      <div class="dh"><span>🔤 Kısaltmalar</span><button id="alX">✕</button></div>
+      <div style="padding:12px;display:flex;flex-direction:column;gap:10px;max-width:520px">
+        <div style="font-size:12px;line-height:1.5;opacity:.9">
+          Şarkı adında geçen kısaltma, Spotify'da aranırken tam adıyla değiştirilir.
+          Örneğin <b>dktt</b> yazınca <b>Dolu Kadehi Ters Tut</b> aranır. Liste herkesle ortaktır.
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow-y:auto">${rows}</div>
+        <div style="display:flex;gap:6px">
+          <input id="alK" placeholder="Kısaltma (dktt)" style="flex:1;min-width:0">
+          <input id="alV" placeholder="Tam ad" style="flex:2;min-width:0">
+          <button id="alAdd" class="on">＋</button>
+        </div>
+        <div class="bar" style="border:none;padding:2px 0"><button id="alBack">⬅ Geri</button></div>
+      </div>`;
+    $("alX").onclick = () => dlg.close();
+    $("alBack").onclick = () => backFn();
+    $("alAdd").onclick = () => {
+      const k = spNorm($("alK").value).replace(/\s+/g, "");
+      const v = $("alV").value.trim();
+      if (!k || !v) return showToast("Kısaltma ve tam adı yaz");
+      spAliases[k] = v;
+      saveSpAliases();
+      draw();
+    };
+    dlg.querySelectorAll(".alDel").forEach(b => b.onclick = () => {
+      delete spAliases[b.dataset.k];
+      saveSpAliases();
+      draw();
+    });
+  };
+  dlg.onchange = null; dlg.onclick = null; dlg.onkeydown = null;
+  draw();
+}
+
 async function resetSpMatches() {
   const withUri = Object.entries(songs).filter(([, s]) => s.spUri);
   for (let i = 0; i < withUri.length; i += 10) {
@@ -3742,7 +3837,7 @@ function openSpotifyModal() {
   dlg.dataset.mode = "spotify";
 
   const renderSpModal = () => {
-    dlg.onchange = null;
+    dlg.onchange = null; dlg.onclick = null; dlg.onkeydown = null;
     const connected = Boolean(spToken && (Date.now() < spExpires || spRefresh));
     const songCount = Object.keys(songs).length;
     const plUrl = `https://open.spotify.com/playlist/${spPlaylistId}`;
@@ -3777,6 +3872,7 @@ function openSpotifyModal() {
           ${connected
             ? `<button id="spSyncGo" class="on" style="background:#1DB954;border-color:#1DB954;color:#081c0f;font-weight:700">🔄 Repertuvarı Listeye Aktar</button>
                ${spShowCreateFallback ? `<button id="spCreateOwn" class="on" style="background:#38BDF8;border-color:#38BDF8;color:#082032;font-weight:700">➕ Kendi Hesabımda Liste Oluştur & Aktar</button>` : ""}
+               <button id="spAlias" class="mini-btn" title="Kısaltmaları tam ada çevir (dktt → Dolu Kadehi Ters Tut)">🔤 Kısaltmalar</button>
                ${songCount && Object.values(songs).some(s => s.spUri) ? `<button id="spResetMatch" class="mini-btn" title="Kayıtlı Spotify eşleşmelerini unut, baştan ara">🧹 Eşleşmeleri Sıfırla</button>` : ""}
                ${isCustomList ? `<button id="spResetPl" class="mini-btn" title="Varsayılan ortak listeye dön">↩ Ortak Listeye Dön</button>` : ""}
                <button id="spLogout" class="danger">Çıkış Yap</button>`
@@ -3796,6 +3892,7 @@ function openSpotifyModal() {
       spShowCreateFallback = false;
       renderSpModal();
     };
+    if ($("spAlias")) $("spAlias").onclick = () => openSpAliasEditor(renderSpModal);
     if ($("spResetMatch")) $("spResetMatch").onclick = async () => {
       if (!confirm("Kayıtlı tüm Spotify eşleşmeleri unutulsun mu? Bir sonraki eşitlemede şarkılar yeniden aranır.")) return;
       const n = await resetSpMatches();
