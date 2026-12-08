@@ -1658,3 +1658,110 @@ dialog .dh {
 }
 
 #top > button, #top > .pill-group { flex-shrink: 0; }
+
+
+/* =====================================================================
+   ŞARKI TÜRÜ (GENRE) — rozetler, filtre, checkbox penceresi
+   ===================================================================== */
+.genre-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--hair, var(--bd));
+}
+.genre-btn { min-height: 24px; padding: 2px 11px; font-size: 11px; border-radius: 999px; border-color: color-mix(in srgb, var(--ac) 55%, var(--bd)); color: var(--ac); }
+.genre-btn.has { background: color-mix(in srgb, var(--ac) 18%, var(--sec)); }
+.genre-chips { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px; cursor: pointer; }
+.genre-chip {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--ac);
+  background: color-mix(in srgb, var(--ac) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ac) 40%, transparent);
+  animation: cardIn 0.28s var(--spring) both;
+  transition: transform 0.2s var(--spring), background-color 0.2s;
+}
+.genre-chip:hover { transform: translateY(-1px) scale(1.05); background: color-mix(in srgb, var(--ac) 26%, transparent); }
+
+.song-genre {
+  margin-top: 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ac);
+  opacity: 0.9;
+  letter-spacing: 0.01em;
+}
+
+#bGenreF { min-width: 34px; padding: 5px 8px; }
+
+/* Checkbox penceresi */
+.gnr-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(620px, 92vw);
+  max-height: 72vh;
+  overflow-y: auto;
+}
+.gnr-hint { font-size: 12px; opacity: 0.8; line-height: 1.5; }
+.gnr-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ac);
+  margin-bottom: 6px;
+}
+.gnr-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.gnr {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--bd);
+  background: color-mix(in srgb, var(--inp) 90%, transparent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.18s var(--spring), background-color 0.18s, border-color 0.18s, box-shadow 0.2s;
+}
+.gnr:hover { transform: translateY(-1px); border-color: var(--ac); }
+.gnr:active { transform: scale(0.95); }
+.gnr input { position: absolute; opacity: 0; pointer-events: none; }
+.gbox {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1.5px solid color-mix(in srgb, var(--fg) 40%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.18s, border-color 0.18s, transform 0.22s var(--spring);
+}
+.gnr.on {
+  background: color-mix(in srgb, var(--ac) 22%, var(--sec));
+  border-color: var(--ac);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ac) 28%, transparent);
+}
+.gnr.on .gbox { background: var(--ac); border-color: var(--ac); transform: scale(1.08); }
+.gnr.on .gbox::after { content: "✓"; color: var(--acf); font-size: 11px; font-weight: 900; line-height: 1; }
+.gnr input:focus-visible + .gbox { outline: 2px solid var(--ac); outline-offset: 2px; }
+.gnr-add { display: flex; gap: 6px; }
+.gnr-add input { flex: 1; min-width: 0; border-radius: 999px; padding-left: 14px; }
+.gnr-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 700px) {
+  .genre-wrap { border-left: none; margin-left: 0; padding-left: 0; }
+}

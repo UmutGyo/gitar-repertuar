@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=25">
   <link rel="manifest" href="manifest.json">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -40,7 +40,7 @@
     </div>
     <button id="bRedMode" class="hide" data-tbtn="bRedMode" title="Açıkken metin seçip 'B' tuşuna veya '🎨 Boya' butonuna basınca tüm eşleşenleri kırmızı yapar">🔴 Akor Boya</button>
     <button id="bPaintNow" class="hide on" style="display:none" title="Seçili metni ve tüm eşleşenlerini kırmızıya boya">🎨 Boya</button>
-    <button id="bAlign" class="hide" data-tbtn="bAlign" title="Açıkken kırmızı akora tıkla, önizle ve istediğin yere ışınla veya ok tuşlarıyla kaydır (0)">🎯 Hizala</button>
+    <button id="bAlign" class="hide" data-tbtn="bAlign" title="Açıkken kırmızı akora tıkla, önizle ve istediğin yere ışınla veya ok tuşlarıyla 1'er karakter kaydır, Enter ile ön gösterimdeki yere koy (0)">🎯 Hizala</button>
     <button id="bChordsPanel" class="hide on" data-tbtn="bChordsPanel" title="Akorlar Paneli Aç/Kapa">🎹 Akorlar</button>
     <button id="bTabPanel" class="hide on" data-tbtn="bTabPanel" title="Tab Paneli Aç/Kapa">🎼 Tab</button>
     <button id="bChordLib" class="hide" data-tbtn="bChordLib" title="PC'deki .png Akor Kütüphanesi">🎸 Kütüphane</button>
@@ -72,6 +72,7 @@
       <div class="bar side-head">
         <input id="q" placeholder="🔍 Repertuarda ara..." style="flex:1;min-width:0">
         <button id="bListFont" title="Liste Görünümü Ayarları">🔠</button>
+        <button id="bGenreF" title="Türe göre filtrele">🎼</button>
         <button id="bAdd" class="on" title="Yeni Şarkı Ekle">＋</button>
       </div>
       <div class="bar" id="tagf"></div>
@@ -104,6 +105,10 @@
 
         <div class="bar hide" id="tagsBar">
           <div id="tags" class="tag-row"></div>
+          <div class="genre-wrap">
+            <button id="bGenre" class="genre-btn" title="Şarkının türünü seç (Pop, Rock, Blues, Metal...)">🎼 Tür</button>
+            <div id="genreChips" class="genre-chips" title="Türleri düzenle"></div>
+          </div>
         </div>
       </div>
 
@@ -204,6 +209,6 @@
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=27"></script>
+<script type="module" src="app.js?v=28"></script>
 </body>
 </html>

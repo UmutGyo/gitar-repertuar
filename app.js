@@ -115,9 +115,29 @@ const THEMES = {
 
 const TAGS = {
   Sahne: "#00ff00", Prova: "#FF8000", Solo: "#ff0000", Tab: "#00ffff",
-  Ritim: "#0000ff", Arpej: "#ff00ff", Strum: "#ffff00", Riff: "#ff8080",
-  Slow: "#38BDF8", Fast: "#F43F5E"
+  Ritim: "#0000ff", Arpej: "#ff00ff", Strum: "#ffff00", Riff: "#ff8080"
 };
+
+// --- ŞARKI TÜRLERİ (checkbox) ---
+const GENRE_GROUPS = [
+  { name: "Türler", items: [
+    "Pop", "Rock", "Hard Rock", "Metal", "Punk", "Alternatif", "Indie", "Grunge",
+    "Blues", "Jazz", "Country", "Folk", "Reggae", "Ska", "Funk", "Soul", "R&B",
+    "Hip-Hop / Rap", "Disco", "Latin", "Bossa Nova", "Flamenco", "Klasik", "Elektronik",
+    "Akustik", "Anadolu Rock", "Türk Halk Müziği", "Türk Sanat Müziği", "Arabesk",
+    "Fantezi", "Film / Dizi Müziği", "Çocuk Şarkısı"
+  ] },
+  { name: "Ruh Hali & Tempo", items: [
+    "Eğlenceli", "Hareketli", "Enerjik", "Dans", "Yavaş / Ballad", "Duygusal",
+    "Romantik", "Hüzünlü", "Nostaljik", "Eşlik (Hep Birlikte)", "Kamp Ateşi",
+    "Düğün / Kutlama", "Sahne Şarkısı"
+  ] }
+];
+const GENRE_DEFAULT = new Set(GENRE_GROUPS.flatMap(g => g.items));
+// Eski "Slow" / "Fast" etiketleri silinmez, tür olarak görünür
+const LEGACY_GENRE = { Slow: "Yavaş / Ballad", Fast: "Hareketli" };
+let customGenres = [];
+try { customGenres = JSON.parse(localStorage.customGenres || "[]").filter(x => typeof x === "string" && x.trim()); } catch {}
 
 const DEFAULT_RHYTHMS = [
   "4/4", "4/4 (A - A - Y - Y - A - Y)", "2/4",
@@ -700,11 +720,13 @@ let keyMode = false;
 let redMode = false;
 let alignMode = false;
 let alignSel = null;
+let alignLast = null;   // fare ile en son gösterilen ön izleme konumu
 let alignHistory = [];
 let alignIsTouch = false;
 let chordsOpen = true;
 let tabOpen = true;
 let filters = new Set();
+const gFilter = new Set();
 let unsubSongs = null;
 let unsubSettings = null;
 let unsubChords = null;
@@ -994,6 +1016,11 @@ onAuthStateChanged(auth, async u => {
           localStorage.spAliases = JSON.stringify(spAliases);
         } catch {}
       }
+      if (Array.isArray(d.customGenres)) {
+        customGenres = d.customGenres.filter(x => typeof x === "string" && x.trim());
+        try { localStorage.customGenres = JSON.stringify(customGenres); } catch {}
+        renderGenreChips();
+      }
       if (Array.isArray(d.rhythms) && d.rhythms.length) {
         customRhythms = d.rhythms;
         localStorage.rhythms = JSON.stringify(customRhythms);
@@ -1033,14 +1060,15 @@ let dragSrcId = null;
 
 function renderList() {
   const q = $("q").value.toLowerCase();
-  const isFiltered = Boolean(q || filters.size);
+  const isFiltered = Boolean(q || filters.size || gFilter.size);
   if (!Object.keys(songs).length) {
     $("list").innerHTML = '<div class="empty">Henüz şarkı yok.<br><b>⋯ Daha Fazla → JSON İçe Aktar</b> ile repertuarını yükle ya da <b>＋</b> ile yeni şarkı ekle.</div>';
     return;
   }
 
   const rows = sorted().filter(([, s]) =>
-    (s.name || "").toLowerCase().includes(q) && [...filters].every(f => (s.tags || []).includes(f))
+    (s.name || "").toLowerCase().includes(q) && [...filters].every(f => (s.tags || []).includes(f)) &&
+    (!gFilter.size || genresOf(s).some(g => gFilter.has(g)))
   );
 
   $("list").innerHTML = rows.map(([id, s], idx) => {
@@ -1049,10 +1077,15 @@ function renderList() {
       .map(([tn, col]) => `<span class="song-dot" title="${tn}" style="background:${col}"></span>`)
       .join("");
     const dotsHtml = dots ? `<span class="song-dots">${dots}</span>` : "";
+    const gs = genresOf(s);
+    const genreHtml = gs.length
+      ? `<div class="song-genre">${gs.slice(0, 3).map(esc).join(" · ")}${gs.length > 3 ? ` +${gs.length - 3}` : ""}</div>`
+      : "";
     return `<div class="song ${id === cur ? "sel" : ""}" data-id="${id}" draggable="${!isFiltered}">
       <div style="min-width:0;flex:1">
         <div class="song-title">${idx + 1}. ${esc(s.name)}</div>
         <div class="song-meta">${dotsHtml}<span>${esc(s.kapo || "Yok")} · ${esc(s.ritim || "4/4")}</span></div>
+        ${genreHtml}
       </div>
       <div class="song-acts">
         <span class="x" data-r="${id}" title="Yeniden Adlandır">✎</span>
@@ -1242,6 +1275,8 @@ function show(keep, animate = false) {
     b.style.color = on ? contrastFg(TAGS[tn]) : TAGS[tn];
   });
 
+  renderGenreChips();
+
   const savedFont = songFonts[cur] || {};
   const targetEd = savedFont.ed ?? DEFAULT_ED_SIZE;
   const targetTab = savedFont.tab ?? DEFAULT_TAB_SIZE;
@@ -1304,6 +1339,144 @@ $("tags").onclick = e => {
   show(true);
   renderList();
 };
+
+// --- ŞARKI TÜRÜ: CHECKBOX PENCERESİ, ROZETLER, FİLTRE ---
+function genresOf(s) {
+  const set = new Set(Array.isArray(s?.genres) ? s.genres : []);
+  (s?.tags || []).forEach(t => { if (LEGACY_GENRE[t]) set.add(LEGACY_GENRE[t]); });
+  return [...set];
+}
+
+function saveCustomGenres() {
+  try { localStorage.customGenres = JSON.stringify(customGenres); } catch {}
+  setDoc(doc(db, "meta", "studio"), { customGenres }, { merge: true }).catch(() => {});
+}
+
+function genreMaster() {
+  const extra = new Set(customGenres);
+  Object.values(songs).forEach(s => genresOf(s).forEach(g => { if (!GENRE_DEFAULT.has(g)) extra.add(g); }));
+  const extraArr = [...extra];
+  return { extra: extraArr, all: [...GENRE_GROUPS.flatMap(g => g.items), ...extraArr] };
+}
+
+function orderGenres(arr) {
+  const all = genreMaster().all;
+  const idx = g => { const i = all.indexOf(g); return i < 0 ? 9999 : i; };
+  return [...new Set(arr)].sort((a, b) => idx(a) - idx(b));
+}
+
+function setSongGenres(arr, refreshList = true) {
+  if (!cur || !songs[cur]) return;
+  const oldTags = songs[cur].tags || [];
+  const newTags = oldTags.filter(t => !LEGACY_GENRE[t]);   // eski Slow/Fast artık tür olarak saklanıyor
+  if (newTags.length !== oldTags.length) upd("tags", newTags);
+  upd("genres", arr);
+  renderGenreChips();
+  if (refreshList) renderList();
+}
+
+function renderGenreChips() {
+  const wrap = $("genreChips"), btn = $("bGenre");
+  if (!wrap || !btn) return;
+  const g = cur && songs[cur] ? genresOf(songs[cur]) : [];
+  btn.textContent = g.length ? `🎼 Tür (${g.length})` : "🎼 Tür";
+  btn.classList.toggle("has", g.length > 0);
+  wrap.innerHTML = g.map(n => `<span class="genre-chip">${esc(n)}</span>`).join("");
+}
+
+function updateGenreFilterBtn() {
+  const b = $("bGenreF");
+  if (!b) return;
+  b.classList.toggle("on", gFilter.size > 0);
+  b.textContent = gFilter.size ? `🎼${gFilter.size}` : "🎼";
+  b.title = gFilter.size ? `Tür filtresi: ${[...gFilter].join(", ")}` : "Türe göre filtrele";
+}
+
+function openGenreDialog(mode) {
+  const isSong = mode === "song";
+  if (isSong && !cur) return showToast("Önce bir şarkı seçin");
+  const dlg = $("dlg");
+  dlg.dataset.mode = "genre";
+  const current = () => (isSong ? new Set(genresOf(songs[cur])) : gFilter);
+
+  const render = () => {
+    const sel = current();
+    const { extra } = genreMaster();
+    const groups = [...GENRE_GROUPS, ...(extra.length ? [{ name: "Özel / Eklenenler", items: extra }] : [])];
+    dlg.innerHTML = `
+      <div class="dh"><span>${isSong ? `🎼 Tür — ${esc(songs[cur].name)}` : "🔎 Türe Göre Filtrele"}</span><button onclick="this.closest('dialog').close()">✕</button></div>
+      <div class="gnr-body">
+        <div class="gnr-hint">${isSong
+          ? "İstediğin kadar tür işaretle. Değişiklikler otomatik kaydedilir."
+          : "İşaretlediğin türlerden <b>herhangi birine</b> sahip şarkılar listelenir."}</div>
+        ${groups.map(g => `
+          <div class="gnr-group">
+            <div class="gnr-title">${esc(g.name)}</div>
+            <div class="gnr-grid">${g.items.map(n => `
+              <label class="gnr ${sel.has(n) ? "on" : ""}"><input type="checkbox" value="${esc(n)}" ${sel.has(n) ? "checked" : ""}><i class="gbox"></i><span>${esc(n)}</span></label>`).join("")}
+            </div>
+          </div>`).join("")}
+        ${isSong ? `
+          <div class="gnr-add">
+            <input id="gnrAddInp" placeholder="＋ Kendi türünü yaz (örn: Rumba)" maxlength="28">
+            <button id="gnrAddBtn">Ekle</button>
+          </div>` : ""}
+        <div class="gnr-actions">
+          <button id="gnrClear">Temizle</button>
+          <button id="gnrDone" class="on">Tamam</button>
+        </div>
+      </div>`;
+
+    $("gnrDone").onclick = () => dlg.close();
+    $("gnrClear").onclick = () => {
+      if (isSong) setSongGenres([], false);
+      else { gFilter.clear(); updateGenreFilterBtn(); renderList(); }
+      render();
+    };
+    if (isSong) {
+      const addCustom = () => {
+        const inp = $("gnrAddInp");
+        const name = (inp.value || "").trim().replace(/\s+/g, " ").slice(0, 28);
+        if (!name) return;
+        const found = genreMaster().all.find(x => x.toLocaleLowerCase("tr") === name.toLocaleLowerCase("tr"));
+        if (!found) { customGenres.push(name); saveCustomGenres(); }
+        setSongGenres(orderGenres([...genresOf(songs[cur]), found || name]), false);
+        render();
+      };
+      $("gnrAddBtn").onclick = addCustom;
+      $("gnrAddInp").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } };
+    }
+  };
+
+  dlg.onchange = e => {
+    const inp = e.target;
+    if (!inp.matches || !inp.matches(".gnr input")) return;
+    const name = inp.value;
+    if (isSong) {
+      const set = new Set(genresOf(songs[cur]));
+      inp.checked ? set.add(name) : set.delete(name);
+      setSongGenres(orderGenres([...set]), false);
+    } else {
+      inp.checked ? gFilter.add(name) : gFilter.delete(name);
+      updateGenreFilterBtn();
+      renderList();
+    }
+    inp.closest(".gnr").classList.toggle("on", inp.checked);
+  };
+  dlg.addEventListener("close", () => {
+    dlg.onchange = null;
+    if (isSong) renderList();
+    updateGenreFilterBtn();
+  }, { once: true });
+
+  render();
+  if (!dlg.open) dlg.showModal();
+}
+
+$("bGenre").onclick = () => openGenreDialog("song");
+$("genreChips").onclick = () => openGenreDialog("song");
+$("bGenreF").onclick = () => openGenreDialog("filter");
+updateGenreFilterBtn();
 
 // --- KIRMIZI AKOR ALGILAMA, BARELİ EŞLEŞTİRME & ELLE EKLE/KALDIR ---
 function parseHexOrRgbColor(str) {
@@ -2036,8 +2209,15 @@ ed.addEventListener("pointerdown", e => {
   lastPointerType = e.pointerType || "mouse";
 }, true);
 
+// kaydedilecek HTML'den geçici "seçili akor" işaretini temizle
+function edHtmlClean() {
+  return ed.innerHTML
+    .replace(/ class="\s*align-selected\s*"/g, "")
+    .replace(/(class="[^"]*?)\s*\balign-selected\b\s*/g, "$1");
+}
+
 function pushAlignHistory() {
-  alignHistory.push(ed.innerHTML);
+  alignHistory.push(edHtmlClean());
   if (alignHistory.length > 50) alignHistory.shift();
 }
 
@@ -2065,7 +2245,7 @@ function showFixedAlignBar(chordLabel = "") {
   bar.classList.add("show");
 }
 
-function nudgeSelectedChord(dir, recordHistory = true) {
+function legacyNudgeChord(dir, recordHistory = true) {
   if (!alignSel || !alignSel.el || !document.body.contains(alignSel.el)) return;
   const el = alignSel.el;
   if (recordHistory) pushAlignHistory();
@@ -2089,7 +2269,25 @@ function nudgeSelectedChord(dir, recordHistory = true) {
     }
   }
 
-  upd("sozler", ed.innerHTML);
+  upd("sozler", edHtmlClean());
+}
+
+// Seçili akoru satır yapısından bağımsız olarak 1 karakter sola / sağa kaydırır
+function nudgeSelectedChord(dir, recordHistory = true) {
+  if (!alignSel || !alignSel.el || !document.body.contains(alignSel.el)) return;
+  const el = alignSel.el;
+  const pos = chordPosition(el);
+  if (!pos) return legacyNudgeChord(dir, recordHistory);
+  const newCol = pos.col + dir;
+  if (newCol < 0) return;
+  if (recordHistory) pushAlignHistory();
+  const moved = relocateChord(el, pos.line, newCol);
+  if (!moved) return;
+  moved.classList.add("align-selected");
+  alignSel.el = moved;
+  alignLast = null;                       // ok ile kaydırınca eski fare ön izlemesi geçersiz
+  $("ghost").style.display = "none";
+  upd("sozler", edHtmlClean());
 }
 
 function attachRepeatNudge(btn, dir) {
@@ -2128,6 +2326,7 @@ $("afClose")?.addEventListener("pointerdown", e => {
 
 function clearAlignSel() {
   alignSel = null;
+  alignLast = null;
   alignIsTouch = false;
   $("ghost").style.display = "none";
   hideAlignFloat();
@@ -2142,7 +2341,7 @@ $("bAlign").onclick = () => {
   $("bAlign").classList.toggle("on", alignMode);
   ed.classList.toggle("align-cursor", alignMode);
   syncEditorEditableState();
-  if (alignMode) showToast("Hizala açık: Akoru seçip tıklayın veya ← / → ok tuşlarıyla kaydırın");
+  if (alignMode) showToast("Hizala açık: akoru seç • ← / → ile 1 karakter kaydır • Enter ile ön gösterimdeki yere koy");
 };
 
 function getCharMetrics() {
@@ -2178,6 +2377,7 @@ function updateGhostPos(clientX, clientY) {
   g.style.left = (padL + col * cw - ed.scrollLeft) + "px";
   g.style.top = (padT + row * lh - ed.scrollTop) + "px";
   g.style.display = "block";
+  alignLast = { x: clientX, y: clientY };
 }
 
 ed.addEventListener("pointermove", e => {
@@ -2291,40 +2491,33 @@ function endPoint(line) {
   return { parent: en.parent, before: null };
 }
 
-function moveChordTo(clientX, clientY) {
-  if (!alignSel || !alignSel.el) return;
-  const oldEl = alignSel.el;
-  const chordText = alignSel.text;
-  // DOM yenilendiyse (eski akor ekranda değil) klonlamamak için dur
-  if (!ed.contains(oldEl)) { clearAlignSel(); showToast("Şarkı yenilendi, akoru tekrar seçin"); return; }
-
-  const lines0 = buildLines();
-  const idx = pickLineIndex(lines0, clientY);
-  if (idx < 0) { clearAlignSel(); return; }
-
-  const { cw } = getCharMetrics();
-  const edStyle = getComputedStyle(ed);
-  const padL = parseFloat(edStyle.paddingLeft) || 16;
-  const edRect = ed.getBoundingClientRect();
-  const col = Math.max(0, Math.round((clientX - edRect.left - padL + ed.scrollLeft) / cw));
-
-  pushAlignHistory();
-
-  // eski akoru boşlukla değiştir (satır genişliği korunur)
-  const oldParent = oldEl.parentNode;
-  if (oldParent) {
-    oldParent.replaceChild(document.createTextNode(" ".repeat(chordText.length)), oldEl);
-    oldParent.normalize();
+// akorun (satır no, sütun) konumunu bulur
+function chordPosition(el) {
+  const lines = buildLines();
+  for (let li = 0; li < lines.length; li++) {
+    let col = 0;
+    for (const p of lines[li].pieces) {
+      if (el.contains(p.node)) return { line: li, col };
+      col += p.to - p.from;
+    }
   }
-  clearAlignSel();
+  return null;
+}
+
+// akoru (lineIdx, col) konumuna taşır; stilini koruyarak kopyalar, eski yerini boşluk yapar
+function relocateChord(el, lineIdx, col) {
+  const parent = el.parentNode;
+  if (!parent) return null;
+  const clone = el.cloneNode(true);
+  clone.classList.remove("align-selected");
+  if (!clone.getAttribute("class")) clone.removeAttribute("class");
+  const len = el.textContent.length;
+  parent.replaceChild(document.createTextNode(" ".repeat(len)), el);
+  parent.normalize();
 
   const lines = buildLines();
-  const line = lines[Math.min(idx, lines.length - 1)];
-  if (!line) return;
-
-  const newSpan = document.createElement("span");
-  newSpan.style.color = "#FF2A2A";
-  newSpan.textContent = chordText;
+  const line = lines[Math.min(lineIdx, lines.length - 1)];
+  if (!line) return null;
 
   const total = line.pieces.reduce((s, p) => s + (p.to - p.from), 0);
   let pt, pad = 0, eat = true;
@@ -2341,20 +2534,41 @@ function moveChordTo(clientX, clientY) {
     }
     if (!pt) { pt = endPoint(line); pad = Math.max(0, col - total); eat = false; }
   }
-  if (!pt || !pt.parent) return;
+  if (!pt || !pt.parent) return null;
 
   // yeni akorun altındaki boşlukları tüket (sonraki akorlar/sözler kaymasın)
   if (eat && pt.before && pt.before.nodeType === 3) {
     const m = pt.before.nodeValue.match(/^ +/);
-    if (m) pt.before.nodeValue = pt.before.nodeValue.slice(Math.min(m[0].length, chordText.length));
+    if (m) pt.before.nodeValue = pt.before.nodeValue.slice(Math.min(m[0].length, len));
   }
 
   const frag = document.createDocumentFragment();
   if (pad) frag.appendChild(document.createTextNode(" ".repeat(pad)));
-  frag.appendChild(newSpan);
+  frag.appendChild(clone);
   pt.parent.insertBefore(frag, pt.before);
   ed.normalize();
-  upd("sozler", ed.innerHTML);
+  return clone;
+}
+
+function moveChordTo(clientX, clientY) {
+  if (!alignSel || !alignSel.el) return;
+  const oldEl = alignSel.el;
+  // DOM yenilendiyse (eski akor ekranda değil) klonlamamak için dur
+  if (!ed.contains(oldEl)) { clearAlignSel(); showToast("Şarkı yenilendi, akoru tekrar seçin"); return; }
+
+  const idx = pickLineIndex(buildLines(), clientY);
+  if (idx < 0) { clearAlignSel(); return; }
+
+  const { cw } = getCharMetrics();
+  const edStyle = getComputedStyle(ed);
+  const padL = parseFloat(edStyle.paddingLeft) || 16;
+  const edRect = ed.getBoundingClientRect();
+  const col = Math.max(0, Math.round((clientX - edRect.left - padL + ed.scrollLeft) / cw));
+
+  pushAlignHistory();
+  relocateChord(oldEl, idx, col);
+  clearAlignSel();
+  upd("sozler", edHtmlClean());
 }
 
 ed.addEventListener("click", e => {
@@ -2942,6 +3156,18 @@ document.addEventListener("keydown", e => {
       clearAlignSel();
       return;
     }
+    // Enter: akoru fare ile en son gösterilen ön izleme konumuna yerleştir
+    if (e.key === "Enter" && !e.shiftKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || "")) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (alignLast) moveChordTo(alignLast.x, alignLast.y);
+      else {
+        const t = alignSel.text;
+        clearAlignSel();
+        showToast(`${t} akoru olduğu yerde bırakıldı`);
+      }
+      return;
+    }
   }
 
   if (alignMode && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z") {
@@ -3007,7 +3233,7 @@ $("file").onchange = async e => {
       if (/<html/i.test(h)) h = new DOMParser().parseFromString(h, "text/html").body.innerHTML;
       b.set(doc(collection(db, "songs")), {
         name, order: base + i + k + 1, sozler: h, tab_not: v.tab_not || "",
-        kapo: v.kapo || "Yok", ritim: v.ritim || "4/4", tags: v.tags || [], lineup: v.lineup || []
+        kapo: v.kapo || "Yok", ritim: v.ritim || "4/4", tags: v.tags || [], genres: v.genres || [], lineup: v.lineup || []
       });
     });
     await b.commit();
@@ -3030,7 +3256,7 @@ const dl = (name, obj) => {
 const qtSong = (s, old = {}) => ({
   sozler: "", tab_not: "", kapo: "Yok", ritim: "4/4", akorlar_not: "", chord_type: "none", chord_data: "", tags: [], lineup: [],
   ...old,
-  sozler: s.sozler || "", tab_not: s.tab_not || "", kapo: s.kapo || "Yok", ritim: s.ritim || "4/4", tags: s.tags || [],
+  sozler: s.sozler || "", tab_not: s.tab_not || "", kapo: s.kapo || "Yok", ritim: s.ritim || "4/4", tags: s.tags || [], genres: genresOf(s),
   ...(s.lineup && s.lineup.length ? { lineup: s.lineup } : {})
 });
 function webSongs(old = {}) {
