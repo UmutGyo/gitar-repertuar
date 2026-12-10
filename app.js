@@ -396,7 +396,8 @@ function initResizers() {
   attachDrag($("resLeft"), ev => {
     const mode = resolveViewMode();
     const minW = mode === "tablet" ? 150 : 190;
-    const w = Math.max(minW, Math.min(window.innerWidth * 0.55, ev.clientX));
+    const padW = parseFloat(getComputedStyle($("workspace")).paddingLeft) || 0;
+    const w = Math.max(minW, Math.min(window.innerWidth * 0.55, ev.clientX - padW));
     if (mode === "tablet") {
       r.setProperty("--tablet-left-w", w + "px");
       localStorage.tabletLeftW = Math.round(w);
@@ -409,7 +410,8 @@ function initResizers() {
   attachDrag($("resRight"), ev => {
     const mode = resolveViewMode();
     const minW = mode === "tablet" ? 150 : 190;
-    const w = Math.max(minW, Math.min(window.innerWidth * 0.55, window.innerWidth - ev.clientX));
+    const padR = parseFloat(getComputedStyle($("workspace")).paddingRight) || 0;
+    const w = Math.max(minW, Math.min(window.innerWidth * 0.55, window.innerWidth - ev.clientX - padR));
     if (mode === "tablet") {
       r.setProperty("--tablet-right-w", w + "px");
       localStorage.tabletRightW = Math.round(w);
@@ -949,8 +951,8 @@ setTheme(localStorage.theme || "Dark");
 $("theme").value = localStorage.theme || "Dark";
 
 $("capo").innerHTML = CAPO.map(c => `<option>${c}</option>`).join("");
-$("tags").innerHTML = Object.entries(TAGS).map(([n, c]) => `<button class="tag" data-t="${n}" style="border-color:${c};color:${c}">● ${n}</button>`).join("");
-$("tagf").innerHTML = `<button class="tag on" data-f="">Tümü</button>` + Object.entries(TAGS).map(([n, c]) => `<button class="tag" data-f="${n}" style="border-color:${c};color:${c}">● ${n}</button>`).join("");
+$("tags").innerHTML = Object.entries(TAGS).map(([n, c]) => `<button class="tag" data-t="${n}" style="--tc:${c};border-color:${c};color:${c}">● ${n}</button>`).join("");
+$("tagf").innerHTML = `<button class="tag on" data-f="">Tümü</button>` + Object.entries(TAGS).map(([n, c]) => `<button class="tag" data-f="${n}" style="--tc:${c};border-color:${c};color:${c}">● ${n}</button>`).join("");
 
 // --- FIREBASE AUTH & SYNC ---
 $("lf").onsubmit = async e => {
