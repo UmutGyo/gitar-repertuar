@@ -771,6 +771,8 @@ body.key-locked #tab {
   animation: fadeSlide 0.18s var(--ease);
 }
 .lib-item:hover { border-color: var(--ac); }
+#libGridBox .lib-item img { cursor: zoom-in; transition: transform 0.15s var(--ease, ease); }
+#libGridBox .lib-item img:hover { transform: scale(1.06); }
 .lib-item img {
   width: 88px;
   height: 100px;

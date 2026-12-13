@@ -554,6 +554,38 @@ $("pngFiles").onchange = async e => {
   if ($("dlg").open && $("dlg").dataset.mode === "lib") openChordLibraryModal();
 };
 
+// Kütüphanedeki PNG akoru büyüt (kütüphane penceresi açık kalır)
+function openLibZoom(name) {
+  const src = pngChordLib[name];
+  if (!src) return;
+  document.getElementById("libZoomDlg")?.remove();
+  const z = document.createElement("dialog");
+  z.id = "libZoomDlg";
+  z.style.width = "min(380px, 90vw)";
+  z.innerHTML = `
+    <div class="dh">
+      <span>🎸 ${esc(name)}</span>
+      <button type="button" data-zclose>✕</button>
+    </div>
+    <div class="zoom-modal-body">
+      <div class="zoom-frame"><img src="${src}" alt="${esc(name)}"></div>
+      <div style="display:flex;gap:8px;justify-content:center">
+        <button type="button" id="libZoomAdd" class="on">+ Şarkıya</button>
+      </div>
+    </div>`;
+  document.body.appendChild(z);
+  const close = () => { z.close(); z.remove(); };
+  z.querySelector("[data-zclose]").onclick = close;
+  z.addEventListener("click", ev => { if (ev.target === z) close(); });
+  z.addEventListener("close", () => z.remove());
+  z.querySelector("#libZoomAdd").onclick = () => {
+    if (!cur) return alert("Önce soldan bir şarkı seçin.");
+    addChordToCurrentSong(name);
+    close();
+  };
+  z.showModal();
+}
+
 function openChordLibraryModal() {
   const dlg = $("dlg");
   dlg.dataset.mode = "lib";
@@ -593,6 +625,11 @@ function openChordLibraryModal() {
   $("libUploadPng").onclick = () => $("pngFiles").click();
   $("libSearch").oninput = e => renderLibGrid(e.target.value);
   $("libGridBox").onclick = async e => {
+    const zoomImg = e.target.closest(".lib-item img");
+    if (zoomImg) {
+      openLibZoom(zoomImg.getAttribute("alt"));
+      return;
+    }
     const addName = e.target.dataset.addsong;
     const delName = e.target.dataset.delpng;
     if (addName) {
