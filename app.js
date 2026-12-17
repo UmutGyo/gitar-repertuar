@@ -163,6 +163,7 @@ const TOOLBAR_ITEMS = [
   { id: "bChordsPanel", label: "🎹 Akorlar Paneli" },
   { id: "bTabPanel", label: "🎼 Tab Paneli" },
   { id: "bChordLib", label: "🎸 Kütüphane" },
+  { id: "bTuner", label: "🎙️ Akort" },
   { id: "bStage", label: "🖥️ Sahne Modu" },
   { id: "bBugs", label: "🐞 Hata Bildir" },
   { id: "bKey", label: "⌨️ Kısayol" },
@@ -180,6 +181,11 @@ function getDeviceToolbarCfg(mode = resolveViewMode()) {
   const order = Array.isArray(saved.order)
     ? [...new Set([...saved.order.filter(id => defOrder.includes(id)), ...defOrder])]
     : defOrder;
+  // Eski kayıtlı düzenlerde Akort butonu sona düşmesin
+  if (Array.isArray(saved.order) && !saved.order.includes("bTuner")) {
+    order.splice(order.indexOf("bTuner"), 1);
+    order.splice(order.indexOf("bStage"), 0, "bTuner");
+  }
   const hidden = Array.isArray(saved.hidden) ? saved.hidden : [];
   return { order, hidden };
 }
@@ -4179,3 +4185,121 @@ $("bSpotify").onclick = openSpotifyModal;
     setTimeout(() => openSpotifyModal(), 250);
   }
 })();
+// --- AKORT (MİKROFONLA TUNER) ---
+function detectPitch(buf, sr) {
+  let rms = 0;
+  for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+  if (Math.sqrt(rms / buf.length) < 0.008) return 0; // sessizlik
+  // YIN algoritması (55 - 1200 Hz)
+  const max = Math.floor(sr / 55), min = Math.floor(sr / 1200), n = buf.length - max;
+  const d = new Float32Array(max + 1).fill(1);
+  let sum = 0;
+  for (let t = 1; t <= max; t++) {
+    let s = 0;
+    for (let i = 0; i < n; i++) { const x = buf[i] - buf[i + t]; s += x * x; }
+    sum += s;
+    d[t] = sum ? s * t / sum : 1;
+  }
+  let t = min;
+  while (t < max && d[t] >= 0.15) t++;
+  if (t >= max) return 0;
+  while (t + 1 < max && d[t + 1] < d[t]) t++;
+  const a = d[t - 1], b = d[t], c = d[t + 1], div = a - 2 * b + c;
+  return sr / (t + (div ? (a - c) / (2 * div) : 0));
+}
+
+{
+  const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  const TR = ["Do", "Do♯", "Re", "Re♯", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "La♯", "Si"];
+  const STRINGS = [40, 45, 50, 55, 59, 64]; // E2 A2 D3 G3 B3 E4 (MIDI)
+  const dlg = $("tunerDlg");
+  let session = null;
+
+  $("tnStrings").innerHTML = STRINGS.map(m =>
+    `<span data-m="${m}">${NOTES[m % 12]}<sub>${Math.floor(m / 12) - 1}</sub></span>`).join("");
+
+  const reset = msg => {
+    $("tnNote").textContent = "–";
+    $("tnOct").textContent = "";
+    $("tnSub").innerHTML = "&nbsp;";
+    $("tnHz").textContent = "— Hz";
+    $("tnMsg").textContent = msg;
+    $("tnNeedle").style.left = "50%";
+    dlg.classList.remove("in-tune", "live");
+    $("tnStrings").querySelectorAll("span").forEach(s => s.classList.remove("on"));
+  };
+
+  const show = f => {
+    const exact = 69 + 12 * Math.log2(f / 440);
+    const m = Math.round(exact), cents = Math.round((exact - m) * 100);
+    const ok = Math.abs(cents) <= 5;
+    $("tnNote").textContent = NOTES[m % 12];
+    $("tnOct").textContent = Math.floor(m / 12) - 1;
+    $("tnSub").textContent = `${TR[m % 12]} · ${Math.floor(m / 12) - 1}. oktav`;
+    $("tnHz").textContent = `${f.toFixed(1)} Hz`;
+    $("tnMsg").textContent = ok ? "✓ Akortlu" : cents < 0 ? `Pes (${cents} sent), teli sık` : `Tiz (+${cents} sent), teli gevşet`;
+    $("tnNeedle").style.left = `${50 + Math.max(-50, Math.min(50, cents))}%`;
+    dlg.classList.add("live");
+    dlg.classList.toggle("in-tune", ok);
+    $("tnStrings").querySelectorAll("span").forEach(s => s.classList.toggle("on", +s.dataset.m === m));
+  };
+
+  const stop = () => {
+    if (!session) return;
+    cancelAnimationFrame(session.raf);
+    session.stream?.getTracks().forEach(t => t.stop());
+    session.ctx.close();
+    session = null;
+  };
+
+  $("bTuner").onclick = async () => {
+    if (session) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !navigator.mediaDevices?.getUserMedia) {
+      showToast("Mikrofon için HTTPS ve güncel bir tarayıcı gerekli");
+      return;
+    }
+    const s = session = { ctx: new AC() };
+    try {
+      s.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      await s.ctx.resume();
+    } catch (err) {
+      stop();
+      showToast(err.name === "NotAllowedError" ? "Mikrofon izni verilmedi. Tarayıcı ayarlarından izin ver." : "Mikrofon açılamadı");
+      return;
+    }
+    const an = s.ctx.createAnalyser();
+    an.fftSize = 4096;
+    s.ctx.createMediaStreamSource(s.stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let hist = [], last = 0, heard = 0;
+    reset("Bir tele vur…");
+    dlg.showModal();
+    const loop = now => {
+      s.raf = requestAnimationFrame(loop);
+      if (now - last < 60) return;
+      last = now;
+      an.getFloatTimeDomainData(buf);
+      const f = detectPitch(buf, s.ctx.sampleRate);
+      if (f) {
+        // nota değiştiyse geçmişi sıfırla, ortanca değerle titremeyi azalt
+        if (hist.length && Math.abs(Math.log2(f / hist[hist.length - 1])) > 0.08) hist = [];
+        hist = [...hist, f].slice(-5);
+        heard = now;
+        show([...hist].sort((a, b) => a - b)[hist.length >> 1]);
+      } else if (heard && now - heard > 1500) {
+        heard = 0; hist = [];
+        reset("Bir tele vur…");
+      }
+    };
+    s.raf = requestAnimationFrame(loop);
+  };
+
+  $("tnClose").onclick = () => dlg.close();
+  dlg.addEventListener("close", stop);
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+  // Akort penceresi açıkken sitenin klavye kısayolları çalışmasın
+  window.addEventListener("keydown", e => { if (dlg.open && e.key !== "Escape") e.stopPropagation(); }, true);
+}

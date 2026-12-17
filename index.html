@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Gitar Repertuar &amp; Stüdyo</title>
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=27">
   <link rel="manifest" href="manifest.json">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -44,6 +44,7 @@
     <button id="bChordsPanel" class="hide on" data-tbtn="bChordsPanel" title="Akorlar Paneli Aç/Kapa">🎹 Akorlar</button>
     <button id="bTabPanel" class="hide on" data-tbtn="bTabPanel" title="Tab Paneli Aç/Kapa">🎼 Tab</button>
     <button id="bChordLib" class="hide" data-tbtn="bChordLib" title="PC'deki .png Akor Kütüphanesi">🎸 Kütüphane</button>
+    <button id="bTuner" data-tbtn="bTuner" title="Gitar Akort Et">🎙️ Akort</button>
     <button id="bStage" data-tbtn="bStage" title="Sahne Modu (5)">🖥️ Sahne</button>
     <button id="bBugs" class="hide" data-tbtn="bBugs" title="Hata Bildir &amp; Açık Hatalar Listesi">🐞 Hata Bildir</button>
     <button id="bKey" class="hide" data-tbtn="bKey" title="Klavye Kısayol Modu (Ctrl+K)">⌨️ Kısayol</button>
@@ -208,7 +209,22 @@
 
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
+<dialog id="tunerDlg" aria-label="Akort">
+  <div class="tn-head"><span>🎙️ Akort</span><button type="button" id="tnClose" class="mini-btn" title="Kapat">✕</button></div>
+  <div class="tn-body">
+    <div class="tn-note"><span id="tnNote">–</span><sub id="tnOct"></sub></div>
+    <div id="tnSub" class="tn-sub">&nbsp;</div>
+    <div class="tn-meter">
+      <div class="tn-zone"></div>
+      <div id="tnNeedle" class="tn-needle"></div>
+    </div>
+    <div class="tn-scale"><span>♭ −50</span><span>0</span><span>+50 ♯</span></div>
+    <div id="tnHz" class="tn-hz">— Hz</div>
+    <div id="tnMsg" class="tn-msg" role="status"></div>
+    <div id="tnStrings" class="tn-strings"></div>
+  </div>
+</dialog>
 <datalist id="ppl"></datalist>
-<script type="module" src="app.js?v=29"></script>
+<script type="module" src="app.js?v=30"></script>
 </body>
 </html>
